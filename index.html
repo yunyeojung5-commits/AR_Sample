@@ -14,6 +14,21 @@
         overflow: hidden;
         touch-action: none;
       }
+      #modelStatus {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(15, 15, 20, 0.72);
+        color: #ffffff;
+        font-family: sans-serif;
+        font-size: 12px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
       #hud-controls {
         position: fixed;
         bottom: 20px;
@@ -70,42 +85,80 @@
 
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
-          targetSize: { type: 'number', default: 0.65 }
+          targetSize: { type: 'number', default: 0.7 }
         },
         init: function () {
-          this.el.addEventListener('model-loaded', () => {
-            const root = this.el.getObject3D('mesh');
+          const statusEl = document.getElementById('modelStatus');
+
+          const applyFit = (root) => {
             if (!root) return;
+            root.updateMatrixWorld(true);
+
+            const meshBox = new THREE.Box3();
+            let meshCount = 0;
 
             root.traverse((node) => {
-              if (node.isMesh && node.material) {
-                const mats = Array.isArray(node.material) ? node.material : [node.material];
-                mats.forEach((mat) => {
-                  mat.side = THREE.DoubleSide;
-                  if (typeof mat.metalness === 'number' && mat.metalness > 0.4) {
-                    mat.metalness = 0.2;
-                  }
-                  mat.needsUpdate = true;
-                });
+              if (node.isMesh) {
+                meshCount++;
+                meshBox.expandByObject(node);
+
+                if (node.material) {
+                  const mats = Array.isArray(node.material) ? node.material : [node.material];
+                  mats.forEach((mat) => {
+                    mat.side = THREE.DoubleSide;
+                    if (typeof mat.metalness === 'number' && mat.metalness > 0.3) {
+                      mat.metalness = 0.2;
+                    }
+                    // 완전 검정(#000000) 재질이 어둡게 묻히지 않도록 밝기 보정
+                    if (mat.color && mat.color.r < 0.15 && mat.color.g < 0.15 && mat.color.b < 0.15) {
+                      mat.color.setHex(0x3a3a44);
+                    }
+                    if (mat.emissive) {
+                      mat.emissive.setHex(0x14141c);
+                    }
+                    mat.needsUpdate = true;
+                  });
+                }
               }
             });
 
-            const box = new THREE.Box3().setFromObject(root);
-            const size = new THREE.Vector3();
-            box.getSize(size);
+            if (meshCount === 0 || meshBox.isEmpty()) {
+              if (statusEl) statusEl.textContent = '모델 경고: GLB 안에 입체 면(Mesh)이 0개입니다';
+              return;
+            }
 
+            const size = new THREE.Vector3();
+            meshBox.getSize(size);
             const maxDim = Math.max(size.x, size.y, size.z);
-            if (maxDim > 0) {
+
+            if (maxDim > 0 && isFinite(maxDim)) {
               const scaleFactor = this.data.targetSize / maxDim;
               root.scale.multiplyScalar(scaleFactor);
 
               root.updateMatrixWorld(true);
-              const scaledBox = new THREE.Box3().setFromObject(root);
+              const scaledBox = new THREE.Box3();
+              root.traverse((node) => {
+                if (node.isMesh) scaledBox.expandByObject(node);
+              });
               const scaledCenter = new THREE.Vector3();
               scaledBox.getCenter(scaledCenter);
               root.position.sub(scaledCenter);
             }
+
+            if (statusEl) statusEl.textContent = `모델 표시됨 (면 ${meshCount}개)`;
+          };
+
+          this.el.addEventListener('model-loaded', (e) => {
+            applyFit(e.detail.model || this.el.getObject3D('mesh'));
           });
+
+          this.el.addEventListener('model-error', (e) => {
+            if (statusEl) statusEl.textContent = '모델 로드 실패: GLB 파일 오류';
+            console.error('GLB 로드 에러:', e);
+          });
+
+          const existing = this.el.getObject3D('mesh');
+          if (existing) applyFit(existing);
         }
       });
 
@@ -113,7 +166,7 @@
         schema: {
           targetType: { type: 'string', default: 'model' },
           minScale: { type: 'number', default: 0.2 },
-          maxScale: { type: 'number', default: 3.5 },
+          maxScale: { type: 'number', default: 4.0 },
           rotSpeed: { type: 'number', default: 0.5 },
           moveSpeed: { type: 'number', default: 0.0025 }
         },
@@ -286,6 +339,8 @@
     </script>
   </head>
   <body>
+    <div id="modelStatus">모델 불러오는 중...</div>
+
     <div id="hud-controls">
       <div class="control-row">
         <button id="modeModelBtn" class="ar-btn active" type="button">모델 조작</button>
@@ -302,6 +357,7 @@
 
     <a-scene
       mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
+      gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
       color-space="sRGB"
       renderer="colorManagement: true"
       vr-mode-ui="enabled: false"
@@ -321,6 +377,9 @@
         ></video>
       </a-assets>
 
+      <a-light type="ambient" intensity="1.6"></a-light>
+      <a-light type="directional" position="1 2 3" intensity="1.5"></a-light>
+
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
       <a-entity mindar-image-target="targetIndex: 0">
@@ -336,14 +395,14 @@
 
         <a-entity
           id="modelWrapper"
-          position="0 -0.05 0.25"
+          position="0 -0.1 0.3"
           rotation="90 0 0"
           scale="1 1 1"
-          independent-gesture="targetType: model; minScale: 0.2; maxScale: 3.5"
+          independent-gesture="targetType: model; minScale: 0.2; maxScale: 4.0"
         >
           <a-entity
             gltf-model="#arModel"
-            auto-fit-model="targetSize: 0.65"
+            auto-fit-model="targetSize: 0.7"
             animation-mixer
           ></a-entity>
         </a-entity>
