@@ -82,6 +82,9 @@
                 const mats = Array.isArray(node.material) ? node.material : [node.material];
                 mats.forEach((mat) => {
                   mat.side = THREE.DoubleSide;
+                  if (typeof mat.metalness === 'number' && mat.metalness > 0.4) {
+                    mat.metalness = 0.2;
+                  }
                   mat.needsUpdate = true;
                 });
               }
@@ -297,28 +300,25 @@
       </div>
     </div>
 
-    <video
-      id="arVideo"
-      src="./boiling.mp4"
-      loop
-      playsinline
-      webkit-playsinline
-      crossorigin="anonymous"
-      muted
-      preload="metadata"
-      style="display: none;"
-    ></video>
-
     <a-scene
-      mindar-image="imageTargetSrc: ./targets%20(2).mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
-      gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
+      mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
       color-space="sRGB"
       renderer="colorManagement: true"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false"
     >
-      <a-assets timeout="5000">
+      <a-assets>
         <a-asset-item id="arModel" src="./boiling.glb"></a-asset-item>
+        <video
+          id="arVideo"
+          src="./boiling.mp4"
+          loop="true"
+          playsinline
+          webkit-playsinline
+          crossorigin="anonymous"
+          muted
+          preload="auto"
+        ></video>
       </a-assets>
 
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
