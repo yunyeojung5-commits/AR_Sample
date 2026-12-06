@@ -28,6 +28,7 @@
         font-size: 12px;
         white-space: nowrap;
         pointer-events: none;
+        transition: opacity 0.4s ease;
       }
       #hud-controls {
         position: fixed;
@@ -85,22 +86,46 @@
 
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
-          targetSize: { type: 'number', default: 0.7 }
+          targetSize: { type: 'number', default: 0.65 }
         },
         init: function () {
           const statusEl = document.getElementById('modelStatus');
+          let fitted = false;
 
           const applyFit = (root) => {
-            if (!root) return;
-            root.updateMatrixWorld(true);
+            if (!root || fitted) return;
+            fitted = true;
 
-            const meshBox = new THREE.Box3();
+            const originalParent = root.parent;
+            if (!originalParent) return;
+
+            // 마커 월드 좌표의 영향을 받지 않도록 순수 로컬 공간에서 크기와 중심 계산
+            const tempParent = new THREE.Group();
+            root.position.set(0, 0, 0);
+            root.rotation.set(0, 0, 0);
+            root.scale.set(1, 1, 1);
+            tempParent.add(root);
+            tempParent.updateMatrixWorld(true);
+
+            const fullBox = new THREE.Box3();
+            let largestMeshBox = null;
+            let largestMeshDim = 0;
             let meshCount = 0;
 
             root.traverse((node) => {
               if (node.isMesh) {
                 meshCount++;
-                meshBox.expandByObject(node);
+                const mBox = new THREE.Box3().setFromObject(node);
+                if (!mBox.isEmpty()) {
+                  fullBox.union(mBox);
+                  const mSize = new THREE.Vector3();
+                  mBox.getSize(mSize);
+                  const mMax = Math.max(mSize.x, mSize.y, mSize.z);
+                  if (mMax > largestMeshDim) {
+                    largestMeshDim = mMax;
+                    largestMeshBox = mBox;
+                  }
+                }
 
                 if (node.material) {
                   const mats = Array.isArray(node.material) ? node.material : [node.material];
@@ -109,52 +134,56 @@
                     if (typeof mat.metalness === 'number' && mat.metalness > 0.3) {
                       mat.metalness = 0.2;
                     }
-                    // 완전 검정(#000000) 재질이 어둡게 묻히지 않도록 밝기 보정
-                    if (mat.color && mat.color.r < 0.15 && mat.color.g < 0.15 && mat.color.b < 0.15) {
-                      mat.color.setHex(0x3a3a44);
-                    }
-                    if (mat.emissive) {
-                      mat.emissive.setHex(0x14141c);
-                    }
                     mat.needsUpdate = true;
                   });
                 }
               }
             });
 
-            if (meshCount === 0 || meshBox.isEmpty()) {
-              if (statusEl) statusEl.textContent = '모델 경고: GLB 안에 입체 면(Mesh)이 0개입니다';
+            if (meshCount === 0 || fullBox.isEmpty()) {
+              originalParent.add(root);
+              if (statusEl) statusEl.textContent = '모델 경고: 입체 면(Mesh)이 없습니다';
               return;
             }
 
-            const size = new THREE.Vector3();
-            meshBox.getSize(size);
-            const maxDim = Math.max(size.x, size.y, size.z);
+            // 멀리 떨어진 잔여 기준점이 섞여 있을 경우 메인 메쉬 기준으로 크기·중심 보정
+            const fullSize = new THREE.Vector3();
+            fullBox.getSize(fullSize);
+            const fullMaxDim = Math.max(fullSize.x, fullSize.y, fullSize.z);
 
+            const useBox = (largestMeshBox && fullMaxDim > largestMeshDim * 4) ? largestMeshBox : fullBox;
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            useBox.getSize(size);
+            useBox.getCenter(center);
+
+            const maxDim = Math.max(size.x, size.y, size.z);
             if (maxDim > 0 && isFinite(maxDim)) {
               const scaleFactor = this.data.targetSize / maxDim;
-              root.scale.multiplyScalar(scaleFactor);
-
-              root.updateMatrixWorld(true);
-              const scaledBox = new THREE.Box3();
-              root.traverse((node) => {
-                if (node.isMesh) scaledBox.expandByObject(node);
-              });
-              const scaledCenter = new THREE.Vector3();
-              scaledBox.getCenter(scaledCenter);
-              root.position.sub(scaledCenter);
+              root.scale.setScalar(scaleFactor);
+              root.position.set(
+                -center.x * scaleFactor,
+                -center.y * scaleFactor,
+                -center.z * scaleFactor
+              );
             }
 
-            if (statusEl) statusEl.textContent = `모델 표시됨 (면 ${meshCount}개)`;
+            originalParent.add(root);
+
+            if (statusEl) {
+              statusEl.textContent = `모델 표시됨 (면 ${meshCount}개)`;
+              setTimeout(() => {
+                statusEl.style.opacity = '0';
+              }, 2500);
+            }
           };
 
           this.el.addEventListener('model-loaded', (e) => {
             applyFit(e.detail.model || this.el.getObject3D('mesh'));
           });
 
-          this.el.addEventListener('model-error', (e) => {
-            if (statusEl) statusEl.textContent = '모델 로드 실패: GLB 파일 오류';
-            console.error('GLB 로드 에러:', e);
+          this.el.addEventListener('model-error', () => {
+            if (statusEl) statusEl.textContent = '모델 로드 실패';
           });
 
           const existing = this.el.getObject3D('mesh');
@@ -402,7 +431,7 @@
         >
           <a-entity
             gltf-model="#arModel"
-            auto-fit-model="targetSize: 0.7"
+            auto-fit-model="targetSize: 0.65"
             animation-mixer
           ></a-entity>
         </a-entity>
