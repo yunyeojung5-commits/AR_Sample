@@ -68,10 +68,49 @@
     <script>
       window.AR_TARGET_MODE = 'model'; // 'model' | 'video'
 
+      // Rhino/C4D 모델의 과도한 크기·중심 어긋남·단면 뒤집힘을 자동 보정
+      AFRAME.registerComponent('auto-fit-model', {
+        schema: {
+          targetSize: { type: 'number', default: 0.65 }
+        },
+        init: function () {
+          this.el.addEventListener('model-loaded', () => {
+            const root = this.el.getObject3D('mesh');
+            if (!root) return;
+
+            root.traverse((node) => {
+              if (node.isMesh && node.material) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                mats.forEach((mat) => {
+                  mat.side = THREE.DoubleSide;
+                  mat.needsUpdate = true;
+                });
+              }
+            });
+
+            const box = new THREE.Box3().setFromObject(root);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            if (maxDim > 0) {
+              const scaleFactor = this.data.targetSize / maxDim;
+              root.scale.multiplyScalar(scaleFactor);
+
+              root.updateMatrixWorld(true);
+              const scaledBox = new THREE.Box3().setFromObject(root);
+              const scaledCenter = new THREE.Vector3();
+              scaledBox.getCenter(scaledCenter);
+              root.position.sub(scaledCenter);
+            }
+          });
+        }
+      });
+
       AFRAME.registerComponent('independent-gesture', {
         schema: {
           targetType: { type: 'string', default: 'model' },
-          minScale: { type: 'number', default: 0.05 },
+          minScale: { type: 'number', default: 0.2 },
           maxScale: { type: 'number', default: 3.5 },
           rotSpeed: { type: 'number', default: 0.5 },
           moveSpeed: { type: 'number', default: 0.0025 }
@@ -280,6 +319,11 @@
         ></video>
       </a-assets>
 
+      <!-- 3D 모델이 어둡게 묻히지 않도록 기본 조명 추가 -->
+      <a-light type="ambient" color="#ffffff" intensity="1.8"></a-light>
+      <a-light type="directional" color="#ffffff" intensity="2.0" position="1 2 3"></a-light>
+      <a-light type="directional" color="#ffffff" intensity="1.0" position="-1 -1 2"></a-light>
+
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
       <a-entity mindar-image-target="targetIndex: 0">
@@ -294,13 +338,18 @@
         ></a-video>
 
         <a-entity
-          gltf-model="#arModel"
-          position="0 0 0.15"
+          id="modelWrapper"
+          position="0 -0.05 0.25"
           rotation="90 0 0"
-          scale="0.3 0.3 0.3"
-          animation-mixer
-          independent-gesture="targetType: model; minScale: 0.05; maxScale: 3.5"
-        ></a-entity>
+          scale="1 1 1"
+          independent-gesture="targetType: model; minScale: 0.2; maxScale: 3.5"
+        >
+          <a-entity
+            gltf-model="#arModel"
+            auto-fit-model="targetSize: 0.65"
+            animation-mixer
+          ></a-entity>
+        </a-entity>
       </a-entity>
     </a-scene>
   </body>
