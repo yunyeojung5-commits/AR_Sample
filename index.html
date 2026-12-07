@@ -297,6 +297,7 @@
 
       window.addEventListener('DOMContentLoaded', () => {
         const video = document.getElementById('arVideo');
+        const videoPlane = document.getElementById('videoPlane');
         const playBtn = document.getElementById('playToggleBtn');
         const muteBtn = document.getElementById('muteToggleBtn');
         const modeModelBtn = document.getElementById('modeModelBtn');
@@ -311,6 +312,25 @@
           window.AR_TARGET_MODE = mode;
           modeModelBtn.classList.toggle('active', mode === 'model');
           modeVideoBtn.classList.toggle('active', mode === 'video');
+        }
+
+        function syncVideoMetadata() {
+          if (isFinite(video.duration) && video.duration > 0) {
+            seekSlider.max = video.duration;
+            durationTimeEl.textContent = formatTime(video.duration);
+          }
+
+          if (video.videoWidth && video.videoHeight && videoPlane) {
+            const aspect = video.videoWidth / video.videoHeight;
+            const baseSize = 0.85;
+            if (aspect >= 1) {
+              videoPlane.setAttribute('width', baseSize);
+              videoPlane.setAttribute('height', baseSize / aspect);
+            } else {
+              videoPlane.setAttribute('height', baseSize);
+              videoPlane.setAttribute('width', baseSize * aspect);
+            }
+          }
         }
 
         modeModelBtn.addEventListener('click', () => setTargetMode('model'));
@@ -331,10 +351,10 @@
           muteBtn.textContent = video.muted ? '소리 켜기' : '음소거';
         });
 
-        video.addEventListener('loadedmetadata', () => {
-          seekSlider.max = video.duration || 100;
-          durationTimeEl.textContent = formatTime(video.duration);
-        });
+        video.addEventListener('loadedmetadata', syncVideoMetadata);
+        if (video.readyState >= 1) {
+          syncVideoMetadata();
+        }
 
         video.addEventListener('timeupdate', () => {
           if (!isSeeking && isFinite(video.duration)) {
@@ -416,8 +436,8 @@
           id="videoPlane"
           src="#arVideo"
           position="0 0.25 -0.25"
-          width="0.9"
-          height="0.5"
+          width="0.5"
+          height="0.9"
           scale="1 1 1"
           independent-gesture="targetType: video; minScale: 0.2; maxScale: 3.5"
         ></a-video>
