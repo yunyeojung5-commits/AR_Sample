@@ -171,12 +171,6 @@
         transform: scale(0.95);
       }
 
-      .ar-btn.accent {
-        background: var(--accent-navy);
-        border-color: rgba(140, 168, 228, 0.48);
-        color: var(--accent-ice);
-      }
-
       .ar-btn.active {
         background: var(--accent-ice);
         border-color: var(--accent-ice);
@@ -242,7 +236,6 @@
             };
           };
 
-          // 바깥 영역 전체를 덮되 포털 구멍만 뚫린 셰이프
           const outerW = 12.0;
           const outerH = 12.0;
           const maskShape = new THREE.Shape();
@@ -264,7 +257,7 @@
 
           const maskGeo = new THREE.ShapeGeometry(maskShape);
 
-          // A-1. 바깥 영역의 우물 벽면·영상을 가려 카메라 배경이 나오게 하는 깊이 마스크
+          // A-1. 바깥 영역 깊이 마스크
           const depthMaskMat = new THREE.MeshBasicMaterial({
             colorWrite: false,
             depthWrite: true,
@@ -275,7 +268,7 @@
           depthMaskMesh.renderOrder = 1;
           this.el.object3D.add(depthMaskMesh);
 
-          // A-2. 테두리 바깥쪽 실시간 카메라 화면에 어두운 반투명 오퍼시티를 입힘
+          // A-2. 테두리 바깥쪽 실시간 카메라 어두운 오퍼시티 레이어
           const outerDimMat = new THREE.MeshBasicMaterial({
             color: 0x020308,
             transparent: true,
@@ -334,7 +327,7 @@
           wallMesh.renderOrder = 3;
           this.el.object3D.add(wallMesh);
 
-          // C. 포털 입구 테두리 및 우물 안쪽 음영 링 생성
+          // C. 포털 입구 딥 네이비 테두리 및 우물 안쪽 음영 링
           const createRimBand = (outerScale, innerScale, hexColor, opacity, zOffset, order) => {
             const shape = new THREE.Shape();
             for (let i = 0; i <= SEGMENTS; i++) {
@@ -375,7 +368,7 @@
         }
       });
 
-      // 2. 가마솥 모델 자동 정렬 및 최상단 레이어 설정
+      // 2. 가마솥 모델 자동 정렬 및 최상단 레이어(renderOrder = 50) 설정
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
           targetSize: { type: 'number', default: 0.56 },
@@ -407,7 +400,6 @@
             root.traverse((node) => {
               if (node.isMesh) {
                 meshCount++;
-                // 모든 레이어(마스크 1, 벽면 3, 영상 4, 어둠 5, 테두리 6~8)보다 앞인 최상단(50)에 배치
                 node.renderOrder = 50;
                 const mBox = new THREE.Box3().setFromObject(node);
                 if (!mBox.isEmpty()) {
@@ -545,7 +537,6 @@
 
         const statusPill = document.getElementById('status-pill');
         const statusEl = document.getElementById('status');
-        const trickBtn = document.getElementById('trickBtn');
         const playBtn = document.getElementById('playToggleBtn');
         const muteBtn = document.getElementById('muteToggleBtn');
         const seekSlider = document.getElementById('seekSlider');
@@ -556,12 +547,54 @@
 
         let isSeeking = false;
         let userPaused = false;
+        let isMutedByUser = false;
         let lightningTimeouts = [];
 
         videoPlane.addEventListener('loaded', () => {
           const mesh = videoPlane.getObject3D('mesh');
           if (mesh) mesh.renderOrder = 4;
         });
+
+        function syncMuteUI() {
+          muteBtn.textContent = video.muted ? '소리 켜기' : '음소거';
+          muteBtn.classList.toggle('active', !video.muted);
+        }
+
+        // 소리 켜짐을 기본으로 영상 재생 시작 (모바일 정책으로 차단 시 첫 터치 때 즉시 해제)
+        async function playVideoWithDefaultSound() {
+          if (userPaused) return;
+          video.muted = isMutedByUser;
+          syncMuteUI();
+          try {
+            await video.play();
+            playBtn.textContent = '일시정지';
+          } catch (err) {
+            video.muted = true;
+            try {
+              await video.play();
+              playBtn.textContent = '일시정지';
+            } catch (e) {}
+            if (!isMutedByUser) {
+              muteBtn.textContent = '음소거';
+              muteBtn.classList.add('active');
+            }
+          }
+        }
+
+        const unlockSoundOnFirstGesture = () => {
+          if (!isMutedByUser && video.muted) {
+            video.muted = false;
+            syncMuteUI();
+            if (!userPaused && video.paused) {
+              video.play().catch(() => {});
+            }
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        };
+        window.addEventListener('touchstart', unlockSoundOnFirstGesture, { passive: true });
+        window.addEventListener('click', unlockSoundOnFirstGesture, { passive: true });
 
         function triggerLightning() {
           lightningTimeouts.forEach((id) => clearTimeout(id));
@@ -592,13 +625,8 @@
           markerTarget.addEventListener('targetFound', () => {
             window.IS_MARKER_VISIBLE = true;
             statusPill.classList.add('is-tracking');
-            statusEl.textContent = '화면을 터치하면 번개가 칩니다';
-
-            if (!userPaused && video.paused) {
-              video.play().then(() => {
-                playBtn.textContent = '일시정지';
-              }).catch(() => {});
-            }
+            statusEl.textContent = '화면을 터치하세요';
+            playVideoWithDefaultSound();
           });
 
           markerTarget.addEventListener('targetLost', () => {
@@ -607,10 +635,6 @@
             statusEl.textContent = '포스터 마커를 카메라에 비춰주세요';
           });
         }
-
-        trickBtn.addEventListener('click', () => {
-          triggerLightning();
-        });
 
         function syncVideoMetadata() {
           if (isFinite(video.duration) && video.duration > 0) {
@@ -636,8 +660,7 @@
         playBtn.addEventListener('click', () => {
           if (video.paused) {
             userPaused = false;
-            video.play();
-            playBtn.textContent = '일시정지';
+            playVideoWithDefaultSound();
           } else {
             userPaused = true;
             video.pause();
@@ -646,13 +669,17 @@
         });
 
         muteBtn.addEventListener('click', () => {
-          video.muted = !video.muted;
-          muteBtn.textContent = video.muted ? '소리 켜기' : '음소거';
-          muteBtn.classList.toggle('active', !video.muted);
+          isMutedByUser = !video.muted;
+          video.muted = isMutedByUser;
+          syncMuteUI();
+          if (!video.muted && !userPaused && video.paused) {
+            video.play().catch(() => {});
+          }
         });
 
         video.addEventListener('loadedmetadata', syncVideoMetadata);
         if (video.readyState >= 1) syncVideoMetadata();
+        playVideoWithDefaultSound();
 
         video.addEventListener('timeupdate', () => {
           if (!isSeeking && isFinite(video.duration)) {
@@ -791,9 +818,8 @@
 
     <div id="hud-controls">
       <div class="control-row">
-        <button id="trickBtn" class="ar-btn accent" type="button">번개</button>
         <button id="playToggleBtn" class="ar-btn" type="button">일시정지</button>
-        <button id="muteToggleBtn" class="ar-btn" type="button">소리 켜기</button>
+        <button id="muteToggleBtn" class="ar-btn active" type="button">음소거</button>
       </div>
       <div class="slider-row">
         <span id="currentTime" class="slider-val" style="text-align:left;">0:00</span>
@@ -825,7 +851,6 @@
           playsinline
           webkit-playsinline
           crossorigin="anonymous"
-          muted
           preload="auto"
         ></video>
       </a-assets>
