@@ -15,11 +15,11 @@
 
     <style>
       :root {
-        --bg-obsidian: rgba(8, 11, 20, 0.82);
-        --bg-navy: rgba(16, 27, 54, 0.80);
-        --accent-navy: #1b2f5e;
+        --bg-obsidian: rgba(6, 9, 18, 0.84);
+        --bg-navy: rgba(11, 20, 44, 0.82);
+        --accent-navy: #12224a;
         --accent-ice: #c8d8f8;
-        --rim-light: rgba(124, 152, 214, 0.34);
+        --rim-light: rgba(112, 140, 204, 0.34);
         --text-main: #f2f5fc;
         --text-sub: rgba(196, 210, 238, 0.76);
       }
@@ -35,13 +35,13 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #05070e;
+        background: #04060c;
         font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
         color: var(--text-main);
         touch-action: none;
       }
 
-      /* 화면 전체 번개 섬광 오버레이 (은백색 + 짙은 남색 톤) */
+      /* 화면 전체 번개 섬광 오버레이 */
       #lightning-flash {
         position: fixed;
         inset: 0;
@@ -51,8 +51,8 @@
         background: radial-gradient(
           circle at 50% 45%,
           rgba(238, 244, 255, 0.92) 0%,
-          rgba(132, 160, 218, 0.54) 46%,
-          rgba(10, 18, 42, 0.48) 100%
+          rgba(120, 148, 210, 0.52) 46%,
+          rgba(6, 12, 32, 0.48) 100%
         );
       }
 
@@ -79,7 +79,7 @@
         color: var(--accent-ice);
         text-shadow:
           0 2px 12px rgba(0, 0, 0, 0.94),
-          0 0 18px rgba(130, 162, 230, 0.42);
+          0 0 18px rgba(120, 152, 220, 0.42);
       }
 
       #status-pill {
@@ -101,8 +101,8 @@
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #5b78b8;
-        box-shadow: 0 0 8px #5b78b8;
+        background: #4e6ba8;
+        box-shadow: 0 0 8px #4e6ba8;
         flex-shrink: 0;
         transition: background 0.3s ease, box-shadow 0.3s ease;
       }
@@ -150,7 +150,7 @@
       .ar-btn {
         flex: 1;
         padding: 9px 10px;
-        border: 1px solid rgba(124, 152, 214, 0.3);
+        border: 1px solid rgba(112, 140, 204, 0.3);
         border-radius: 999px;
         background: rgba(255, 255, 255, 0.07);
         color: var(--text-main);
@@ -169,14 +169,14 @@
 
       .ar-btn.accent {
         background: var(--accent-navy);
-        border-color: rgba(154, 180, 236, 0.48);
+        border-color: rgba(140, 168, 228, 0.48);
         color: var(--accent-ice);
       }
 
       .ar-btn.active {
         background: var(--accent-ice);
         border-color: var(--accent-ice);
-        color: #080d1a;
+        color: #060a16;
         font-weight: 700;
         box-shadow: 0 0 14px rgba(180, 202, 245, 0.4);
       }
@@ -201,7 +201,7 @@
 
       input[type="range"] {
         flex: 1;
-        accent-color: #9ab4ec;
+        accent-color: #8ea8e0;
         touch-action: auto;
         cursor: pointer;
       }
@@ -210,13 +210,14 @@
     <script>
       window.IS_MARKER_VISIBLE = false;
 
-      // 1. 1.8배 확대된 액체 웅덩이 포털 마스크 + 짙은 남색 테두리
+      // 1. 액체 웅덩이 포털 마스크 + 딥 네이비 테두리 + 바깥 카메라 어두운 오퍼시티 레이어
       AFRAME.registerComponent('liquid-portal', {
         schema: {
           holeWidth: { type: 'number', default: 1.30 },
           holeHeight: { type: 'number', default: 1.70 },
           offsetY: { type: 'number', default: -0.02 },
-          depth: { type: 'number', default: 0.78 }
+          depth: { type: 'number', default: 0.82 },
+          outerDarkness: { type: 'number', default: 0.54 }
         },
         init: function () {
           const rx = this.data.holeWidth * 0.5;
@@ -237,9 +238,9 @@
             };
           };
 
-          // A. 바깥 영역 투명 깊이 마스크
-          const outerW = 8.0;
-          const outerH = 8.0;
+          // 바깥 영역 전체를 덮되 포털 구멍만 뚫린 셰이프 생성
+          const outerW = 12.0;
+          const outerH = 12.0;
           const maskShape = new THREE.Shape();
           maskShape.moveTo(-outerW / 2, -outerH / 2);
           maskShape.lineTo(outerW / 2, -outerH / 2);
@@ -258,28 +259,44 @@
           maskShape.holes.push(holePath);
 
           const maskGeo = new THREE.ShapeGeometry(maskShape);
-          const maskMat = new THREE.MeshBasicMaterial({
+
+          // A-1. 바깥 영역의 우물 벽면·영상을 가려 카메라 배경이 나오게 하는 깊이 마스크 ( 불투명 패스 )
+          const depthMaskMat = new THREE.MeshBasicMaterial({
             colorWrite: false,
             depthWrite: true,
             side: THREE.DoubleSide
           });
-          const maskMesh = new THREE.Mesh(maskGeo, maskMat);
-          maskMesh.position.z = 0.002;
-          maskMesh.renderOrder = 1;
-          this.el.object3D.add(maskMesh);
+          const depthMaskMesh = new THREE.Mesh(maskGeo, depthMaskMat);
+          depthMaskMesh.position.z = 0.002;
+          depthMaskMesh.renderOrder = 1;
+          this.el.object3D.add(depthMaskMesh);
 
-          // B. 포털 안쪽 3D 우물 벽면 (짙은 남색 -> 심해 블랙 그라데이션)
+          // A-2. 테두리 바깥쪽 실시간 카메라 화면에 어두운 반투명 오퍼시티를 입혀 포털이 깊은 우물처럼 보이게 함
+          const outerDimMat = new THREE.MeshBasicMaterial({
+            color: 0x020308,
+            transparent: true,
+            opacity: this.data.outerDarkness,
+            depthWrite: false,
+            depthTest: false,
+            side: THREE.DoubleSide
+          });
+          const outerDimMesh = new THREE.Mesh(maskGeo, outerDimMat);
+          outerDimMesh.position.z = 0.0025;
+          outerDimMesh.renderOrder = 5;
+          this.el.object3D.add(outerDimMesh);
+
+          // B. 포털 안쪽 3D 우물 벽면 (딥 네이비 -> 심해 블랙 그라데이션)
           const positions = [];
           const colors = [];
           const indices = [];
 
-          const frontColor = new THREE.Color(0x0c1733);
-          const backColor = new THREE.Color(0x02040a);
+          const frontColor = new THREE.Color(0x050b1f);
+          const backColor = new THREE.Color(0x010206);
 
           for (let i = 0; i <= SEGMENTS; i++) {
             const theta = (i / SEGMENTS) * Math.PI * 2;
             const pFront = getContourPoint(theta, 1.0);
-            const pBack = getContourPoint(theta, 1.25);
+            const pBack = getContourPoint(theta, 1.26);
 
             positions.push(pFront.x, pFront.y, 0.001);
             colors.push(frontColor.r, frontColor.g, frontColor.b);
@@ -305,15 +322,15 @@
 
           const wallMat = new THREE.MeshStandardMaterial({
             vertexColors: true,
-            roughness: 0.3,
-            metalness: 0.45,
+            roughness: 0.35,
+            metalness: 0.4,
             side: THREE.DoubleSide
           });
           const wallMesh = new THREE.Mesh(wallGeo, wallMat);
           wallMesh.renderOrder = 3;
           this.el.object3D.add(wallMesh);
 
-          // C. 포털 입구 테두리: 짙은 남색(Deep Navy) 리퀴드 림
+          // C. 포털 입구 테두리 및 우물 안쪽 음영 링 생성 헬퍼
           const createRimBand = (outerScale, innerScale, hexColor, opacity, zOffset, order) => {
             const shape = new THREE.Shape();
             for (let i = 0; i <= SEGMENTS; i++) {
@@ -348,9 +365,10 @@
             this.el.object3D.add(mesh);
           };
 
-          // 외곽 짙은 남색 테두리 + 내측 어두운 네이비 음영 테두리
-          createRimBand(1.032, 0.992, 0x0e1b3d, 0.88, 0.003, 6);
-          createRimBand(0.996, 0.972, 0x060c1f, 0.65, 0.0035, 7);
+          // 더 짙은 딥 네이비(Deep Navy) 리퀴드 테두리 + 우물 안쪽 깊은 그림자 링
+          createRimBand(1.038, 0.992, 0x040a1c, 0.96, 0.003, 6);
+          createRimBand(0.995, 0.966, 0x081333, 0.86, 0.0035, 7);
+          createRimBand(0.968, 0.89, 0x02040a, 0.45, -0.14, 8);
         }
       });
 
@@ -386,6 +404,7 @@
             root.traverse((node) => {
               if (node.isMesh) {
                 meshCount++;
+                // 가마솥은 바깥 어두운 레이어(5)와 테두리(6,7)보다 앞(10)에 렌더링
                 node.renderOrder = 10;
                 const mBox = new THREE.Box3().setFromObject(node);
                 if (!mBox.isEmpty()) {
@@ -545,11 +564,11 @@
           lightningTimeouts = [];
 
           const steps = [
-            { delay: 0, flash: 0.94, light: 11.5 },
+            { delay: 0, flash: 0.92, light: 12.0 },
             { delay: 75, flash: 0.10, light: 1.5 },
-            { delay: 140, flash: 0.85, light: 10.0 },
+            { delay: 140, flash: 0.84, light: 10.5 },
             { delay: 230, flash: 0.22, light: 2.8 },
-            { delay: 320, flash: 0.0, light: 1.8 }
+            { delay: 320, flash: 0.0, light: 2.0 }
           ];
 
           steps.forEach((step) => {
@@ -586,7 +605,6 @@
           });
         }
 
-        // 하단 '번개' 버튼
         trickBtn.addEventListener('click', () => {
           triggerLightning();
         });
@@ -599,15 +617,17 @@
 
           if (video.videoWidth && video.videoHeight && videoPlane) {
             const aspect = video.videoWidth / video.videoHeight;
-            // 1.8배 커진 포털(세로 1.70, z=-0.55)을 빈틈없이 채우는 높이
-            const baseHeight = 2.36;
-            if (aspect >= 1) {
-              videoPlane.setAttribute('width', baseHeight * aspect);
-              videoPlane.setAttribute('height', baseHeight);
-            } else {
-              videoPlane.setAttribute('height', baseHeight);
-              videoPlane.setAttribute('width', baseHeight * aspect);
+            // z = -0.55 깊이에서도 포털(1.30 x 1.70)을 빈틈없이 꽉 채우도록 가로·세로 최소 크기 보장
+            const minCoverW = 2.35;
+            const minCoverH = 3.05;
+            let w = minCoverW;
+            let h = w / aspect;
+            if (h < minCoverH) {
+              h = minCoverH;
+              w = h * aspect;
             }
+            videoPlane.setAttribute('width', w.toFixed(3));
+            videoPlane.setAttribute('height', h.toFixed(3));
           }
         }
 
@@ -652,7 +672,6 @@
           isSeeking = false;
         });
 
-        // 포털 내부 영상 크기 조절
         videoScaleSlider.addEventListener('input', () => {
           const s = Number(videoScaleSlider.value);
           videoPlane.object3D.scale.set(s, s, s);
@@ -733,7 +752,6 @@
             if (isDragging) {
               const moveDist = Math.hypot(prevX - touchStartX, prevY - touchStartY);
               const elapsed = Date.now() - touchStartTime;
-              // 화면을 가볍게 터치했을 때 번개만 발동 (영상은 그대로 유지)
               if (moveDist < 12 && elapsed < 350) {
                 triggerLightning();
               }
@@ -748,7 +766,6 @@
           }
         });
 
-        // PC 브라우저 클릭 테스트 지원
         window.addEventListener('click', (e) => {
           if (e.target && e.target.closest && e.target.closest('#hud-controls')) return;
           if (!('ontouchstart' in window)) {
@@ -817,26 +834,26 @@
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
       <a-entity id="markerTarget" mindar-image-target="targetIndex: 0">
-        <!-- 1. 1.8배 커진 포스터 액체 포털 + 짙은 남색 테두리 -->
-        <a-entity liquid-portal="holeWidth: 1.30; holeHeight: 1.70; offsetY: -0.02; depth: 0.78"></a-entity>
+        <!-- 1. 포털 마스크 + 딥 네이비 테두리 + 바깥 카메라 어두운 오퍼시티 -->
+        <a-entity liquid-portal="holeWidth: 1.30; holeHeight: 1.70; offsetY: -0.02; depth: 0.82; outerDarkness: 0.54"></a-entity>
 
         <!-- 2. 포털 내부 조명 (번개 섬광 연동) -->
         <a-light
           id="portalLight"
           type="point"
           color="#b8ccff"
-          intensity="1.8"
-          distance="3.2"
+          intensity="2.0"
+          distance="3.4"
           position="0 0.05 -0.22"
         ></a-light>
 
-        <!-- 3. 포털 안쪽(z = -0.55)에 매립된 마녀 영상 (번개와 무관하게 독립 반복 재생) -->
+        <!-- 3. 포털 안쪽(z = -0.55)을 꽉 채우도록 확대된 마녀 영상 -->
         <a-video
           id="videoPlane"
           src="#arVideo"
           position="0 -0.02 -0.55"
-          width="1.32"
-          height="2.36"
+          width="2.35"
+          height="4.18"
           scale="1 1 1"
         ></a-video>
 
