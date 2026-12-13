@@ -3,150 +3,362 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Witch's Trick — Portal AR</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+
     <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
+
     <style>
+      :root {
+        --bg-obsidian: rgba(10, 10, 16, 0.78);
+        --bg-violet: rgba(34, 24, 58, 0.76);
+        --accent-cyan: #6edbff;
+        --accent-violet: #9d8cff;
+        --rim-light: rgba(182, 168, 255, 0.34);
+        --text-main: #f4f7ff;
+        --text-sub: rgba(214, 224, 245, 0.76);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
       html, body {
         margin: 0;
         padding: 0;
         width: 100%;
         height: 100%;
         overflow: hidden;
+        background: #06060a;
+        font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--text-main);
         touch-action: none;
       }
-      #modelStatus {
+
+      /* 화면 전체 번개 섬광 오버레이 */
+      #lightning-flash {
         position: fixed;
-        top: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 9999;
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: rgba(15, 15, 20, 0.72);
-        color: #ffffff;
-        font-family: sans-serif;
-        font-size: 12px;
-        white-space: nowrap;
+        inset: 0;
+        z-index: 9995;
         pointer-events: none;
-        transition: opacity 0.4s ease;
+        opacity: 0;
+        background: radial-gradient(
+          circle at 50% 45%,
+          rgba(235, 250, 255, 0.98) 0%,
+          rgba(110, 219, 255, 0.72) 48%,
+          rgba(38, 28, 72, 0.45) 100%
+        );
       }
-      #hud-controls {
+
+      /* 상단 타이틀 & 상태 HUD */
+      #top-hud {
         position: fixed;
-        bottom: 20px;
+        top: max(14px, env(safe-area-inset-top));
         left: 50%;
         transform: translateX(-50%);
         z-index: 9999;
         width: min(92vw, 400px);
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding: 12px 16px;
-        border-radius: 18px;
-        background: rgba(15, 15, 20, 0.74);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        color: #ffffff;
-        font-family: sans-serif;
-        box-sizing: border-box;
+        align-items: center;
+        gap: 7px;
+        pointer-events: none;
       }
+
+      #brand-title {
+        font-family: 'Cinzel Decorative', serif;
+        font-size: 19px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: var(--accent-cyan);
+        text-shadow:
+          0 2px 12px rgba(0, 0, 0, 0.92),
+          0 0 18px rgba(110, 219, 255, 0.45);
+      }
+
+      #status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 15px;
+        border-radius: 999px;
+        background: linear-gradient(145deg, var(--bg-obsidian), var(--bg-violet));
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--rim-light);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.55),
+          inset 0 1px 1px rgba(255, 255, 255, 0.16);
+      }
+
+      #status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent-violet);
+        box-shadow: 0 0 10px var(--accent-violet);
+        flex-shrink: 0;
+        transition: background 0.3s ease, box-shadow 0.3s ease;
+      }
+
+      #status-pill.is-awakened #status-dot {
+        background: var(--accent-cyan);
+        box-shadow: 0 0 12px var(--accent-cyan);
+      }
+
+      #status {
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      /* 하단 컨트롤 바 */
+      #hud-controls {
+        position: fixed;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        width: min(92vw, 400px);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding: 12px 15px;
+        border-radius: 20px;
+        background: linear-gradient(145deg, var(--bg-obsidian), var(--bg-violet));
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--rim-light);
+        box-shadow:
+          0 10px 30px rgba(0, 0, 0, 0.65),
+          inset 0 1px 1px rgba(255, 255, 255, 0.14);
+      }
+
       .control-row {
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 10px;
+        gap: 8px;
       }
+
       .ar-btn {
         flex: 1;
-        padding: 9px 14px;
-        border: 1px solid rgba(255, 255, 255, 0.24);
+        padding: 9px 10px;
+        border: 1px solid rgba(182, 168, 255, 0.28);
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.14);
-        color: #ffffff;
-        font-size: 13px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text-main);
+        font-family: 'Noto Sans KR', sans-serif;
+        font-size: 12px;
         font-weight: 600;
+        white-space: nowrap;
         cursor: pointer;
         touch-action: manipulation;
+        transition: transform 0.12s ease, background 0.2s ease, color 0.2s ease;
       }
+
+      .ar-btn:active {
+        transform: scale(0.95);
+      }
+
+      .ar-btn.accent {
+        border-color: rgba(110, 219, 255, 0.55);
+        color: var(--accent-cyan);
+      }
+
       .ar-btn.active {
-        background: #ffffff;
-        color: #111111;
+        background: var(--accent-cyan);
+        border-color: var(--accent-cyan);
+        color: #080b12;
+        font-weight: 700;
+        box-shadow: 0 0 16px rgba(110, 219, 255, 0.45);
       }
+
       .slider-row {
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 12px;
-      }
-      .slider-label {
-        min-width: 48px;
-        color: rgba(255, 255, 255, 0.82);
         font-size: 11px;
+        color: var(--text-sub);
       }
+
+      .slider-label {
+        min-width: 46px;
+      }
+
       .slider-val {
         min-width: 34px;
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+
       input[type="range"] {
         flex: 1;
-        accent-color: #6edbff;
+        accent-color: var(--accent-cyan);
         touch-action: auto;
         cursor: pointer;
       }
     </style>
 
     <script>
-      // 불꽃 · 연기용 부드러운 원형 그라데이션 텍스처
-      function createRadialTexture(stops) {
-        const size = 128;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-        stops.forEach(([offset, color]) => grad.addColorStop(offset, color));
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, size, size);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
-      }
+      window.IS_MARKER_VISIBLE = false;
+      window.IS_TRICK_AWAKENED = false;
 
-      let sharedFireTex = null;
-      let sharedSmokeTex = null;
-      let sharedBubbleGeo = null;
+      // 1. 포스터의 액체 웅덩이 모양 깊이 마스크 + 3D 내부 터널 생성 컴포넌트
+      AFRAME.registerComponent('liquid-portal', {
+        schema: {
+          holeWidth: { type: 'number', default: 0.72 },
+          holeHeight: { type: 'number', default: 0.94 },
+          offsetY: { type: 'number', default: -0.02 },
+          depth: { type: 'number', default: 0.58 }
+        },
+        init: function () {
+          const rx = this.data.holeWidth * 0.5;
+          const ry = this.data.holeHeight * 0.5;
+          const oy = this.data.offsetY;
+          const depth = this.data.depth;
+          const SEGMENTS = 84;
 
-      function ensureSharedFXAssets() {
-        if (!sharedFireTex) {
-          sharedFireTex = createRadialTexture([
-            [0.0, 'rgba(255, 252, 210, 1.0)'],
-            [0.25, 'rgba(255, 175, 45, 0.92)'],
-            [0.6, 'rgba(255, 72, 15, 0.45)'],
-            [1.0, 'rgba(180, 20, 0, 0.0)']
-          ]);
-        }
-        if (!sharedSmokeTex) {
-          sharedSmokeTex = createRadialTexture([
-            [0.0, 'rgba(210, 238, 255, 0.42)'],
-            [0.45, 'rgba(165, 155, 225, 0.22)'],
-            [0.78, 'rgba(110, 105, 165, 0.08)'],
-            [1.0, 'rgba(60, 60, 100, 0.0)']
-          ]);
-        }
-        if (!sharedBubbleGeo) {
-          sharedBubbleGeo = new THREE.SphereGeometry(1, 16, 16);
-        }
-      }
+          // 포스터 물결 윤곽 좌표 계산 함수
+          const getContourPoint = (theta, scale = 1.0) => {
+            const wave =
+              1.0 +
+              0.10 * Math.sin(theta * 3 + 0.4) +
+              0.065 * Math.cos(theta * 5 - 0.7) +
+              0.038 * Math.sin(theta * 8 + 1.1);
+            return {
+              x: Math.cos(theta) * rx * wave * scale,
+              y: oy + Math.sin(theta) * ry * wave * scale
+            };
+          };
 
-      // 가마솥 자동 크기/중앙 맞춤 (정립 상태 기준 계산 후 원래 위치에 고정)
+          // A. 바깥 영역을 투명하게 가려주는 깊이 마스크 (colorWrite: false, depthWrite: true)
+          const outerW = 6.0;
+          const outerH = 6.0;
+          const maskShape = new THREE.Shape();
+          maskShape.moveTo(-outerW / 2, -outerH / 2);
+          maskShape.lineTo(outerW / 2, -outerH / 2);
+          maskShape.lineTo(outerW / 2, outerH / 2);
+          maskShape.lineTo(-outerW / 2, outerH / 2);
+          maskShape.closePath();
+
+          // 구멍은 시계 방향(CW)으로 생성
+          const holePath = new THREE.Path();
+          for (let i = 0; i <= SEGMENTS; i++) {
+            const theta = -(i / SEGMENTS) * Math.PI * 2;
+            const pt = getContourPoint(theta, 1.0);
+            if (i === 0) holePath.moveTo(pt.x, pt.y);
+            else holePath.lineTo(pt.x, pt.y);
+          }
+          holePath.closePath();
+          maskShape.holes.push(holePath);
+
+          const maskGeo = new THREE.ShapeGeometry(maskShape);
+          const maskMat = new THREE.MeshBasicMaterial({
+            colorWrite: false,
+            depthWrite: true,
+            side: THREE.DoubleSide
+          });
+          const maskMesh = new THREE.Mesh(maskGeo, maskMat);
+          maskMesh.position.z = 0.002;
+          maskMesh.renderOrder = 1;
+          this.el.object3D.add(maskMesh);
+
+          // B. 포털 안쪽으로 깊게 파인 3D 액체 우물 벽면 (시차 효과 극대화)
+          const positions = [];
+          const colors = [];
+          const indices = [];
+
+          const frontColor = new THREE.Color(0x161d38);
+          const backColor = new THREE.Color(0x030409);
+
+          for (let i = 0; i <= SEGMENTS; i++) {
+            const theta = (i / SEGMENTS) * Math.PI * 2;
+            const pFront = getContourPoint(theta, 1.0);
+            const pBack = getContourPoint(theta, 1.28);
+
+            // 앞쪽 테두리 (z = 0.001)
+            positions.push(pFront.x, pFront.y, 0.001);
+            colors.push(frontColor.r, frontColor.g, frontColor.b);
+
+            // 깊숙한 안쪽 (z = -depth)
+            positions.push(pBack.x, pBack.y, -depth);
+            colors.push(backColor.r, backColor.g, backColor.b);
+          }
+
+          for (let i = 0; i < SEGMENTS; i++) {
+            const a = i * 2;
+            const b = a + 1;
+            const c = a + 2;
+            const d = a + 3;
+            indices.push(a, b, c);
+            indices.push(b, d, c);
+          }
+
+          const wallGeo = new THREE.BufferGeometry();
+          wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          wallGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+          wallGeo.setIndex(indices);
+          wallGeo.computeVertexNormals();
+
+          const wallMat = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.25,
+            metalness: 0.4,
+            side: THREE.DoubleSide
+          });
+          const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+          wallMesh.renderOrder = 3;
+          this.el.object3D.add(wallMesh);
+
+          // C. 포털 입구 가장자리의 은은한 푸른 액체 윤곽 림
+          const rimShape = new THREE.Shape();
+          for (let i = 0; i <= SEGMENTS; i++) {
+            const theta = (i / SEGMENTS) * Math.PI * 2;
+            const pt = getContourPoint(theta, 1.03);
+            if (i === 0) rimShape.moveTo(pt.x, pt.y);
+            else rimShape.lineTo(pt.x, pt.y);
+          }
+          rimShape.closePath();
+
+          const rimHole = new THREE.Path();
+          for (let i = 0; i <= SEGMENTS; i++) {
+            const theta = -(i / SEGMENTS) * Math.PI * 2;
+            const pt = getContourPoint(theta, 0.985);
+            if (i === 0) rimHole.moveTo(pt.x, pt.y);
+            else rimHole.lineTo(pt.x, pt.y);
+          }
+          rimHole.closePath();
+          rimShape.holes.push(rimHole);
+
+          const rimGeo = new THREE.ShapeGeometry(rimShape);
+          const rimMat = new THREE.MeshBasicMaterial({
+            color: 0x6edbff,
+            transparent: true,
+            opacity: 0.24,
+            depthWrite: false,
+            side: THREE.DoubleSide
+          });
+          const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+          rimMesh.position.z = 0.003;
+          rimMesh.renderOrder = 6;
+          this.el.object3D.add(rimMesh);
+        }
+      });
+
+      // 2. 가마솥 모델 자동 정렬 및 림 라이트 재질 보정
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
-          targetSize: { type: 'number', default: 0.65 },
+          targetSize: { type: 'number', default: 0.44 },
           fallbackSrc: { type: 'string', default: './AR_boiling.glb' }
         },
         init: function () {
-          const statusEl = document.getElementById('modelStatus');
           let fitted = false;
           let triedFallback = false;
 
@@ -172,8 +384,8 @@
             root.traverse((node) => {
               if (node.isMesh) {
                 meshCount++;
-                // 오브제(가마솥)가 불/거품/영상보다 항상 앞에 오도록 renderOrder 설정
-                node.renderOrder = 30;
+                // 가마솥은 포털 마스크(1)와 내부 영상(4)보다 앞(10)에 렌더링
+                node.renderOrder = 10;
                 const mBox = new THREE.Box3().setFromObject(node);
                 if (!mBox.isEmpty()) {
                   fullBox.union(mBox);
@@ -190,8 +402,10 @@
                   const mats = Array.isArray(node.material) ? node.material : [node.material];
                   mats.forEach((mat) => {
                     mat.side = THREE.DoubleSide;
-                    if (typeof mat.metalness === 'number' && mat.metalness > 0.3) {
-                      mat.metalness = 0.2;
+                    if (typeof mat.metalness === 'number') mat.metalness = 0.35;
+                    if (typeof mat.roughness === 'number') mat.roughness = 0.35;
+                    if (mat.color && mat.color.r < 0.12 && mat.color.g < 0.12 && mat.color.b < 0.12) {
+                      mat.color.setHex(0x262834);
                     }
                     mat.needsUpdate = true;
                   });
@@ -201,7 +415,6 @@
 
             if (meshCount === 0 || fullBox.isEmpty()) {
               originalParent.add(root);
-              if (statusEl) statusEl.textContent = '모델 경고: 입체 면(Mesh)이 없습니다';
               return;
             }
 
@@ -216,9 +429,8 @@
             useBox.getCenter(center);
 
             const maxDim = Math.max(size.x, size.y, size.z);
-            let scaleFactor = 1;
             if (maxDim > 0 && isFinite(maxDim)) {
-              scaleFactor = this.data.targetSize / maxDim;
+              const scaleFactor = this.data.targetSize / maxDim;
               root.scale.setScalar(scaleFactor);
               root.position.set(
                 -center.x * scaleFactor,
@@ -228,30 +440,6 @@
             }
 
             originalParent.add(root);
-
-            const scaledW = size.x * scaleFactor;
-            const scaledH = size.y * scaleFactor;
-            const scaledD = size.z * scaleFactor;
-            const boundsInfo = {
-              width: scaledW,
-              height: scaledH,
-              depth: scaledD,
-              minY: -scaledH * 0.5,
-              maxY: scaledH * 0.5
-            };
-
-            const wrapper = document.getElementById('modelWrapper');
-            if (wrapper) {
-              wrapper.fittedBounds = boundsInfo;
-              wrapper.emit('model-fitted', boundsInfo);
-            }
-
-            if (statusEl) {
-              statusEl.textContent = `모델 표시됨 (면 ${meshCount}개)`;
-              setTimeout(() => {
-                statusEl.style.opacity = '0';
-              }, 2000);
-            }
           };
 
           this.el.addEventListener('model-loaded', (e) => {
@@ -262,8 +450,6 @@
             if (!triedFallback && this.data.fallbackSrc) {
               triedFallback = true;
               this.el.setAttribute('gltf-model', this.data.fallbackSrc);
-            } else if (statusEl) {
-              statusEl.textContent = '모델 로드 실패';
             }
           });
 
@@ -272,223 +458,50 @@
         }
       });
 
-      // 가마솥 밑 고정 불꽃(2순서) + 시안·바이올렛 두 색깔 버블 & 연기(3순서)
-      AFRAME.registerComponent('cauldron-fx', {
-        init: function () {
-          ensureSharedFXAssets();
+      // 3. Web Audio API 절차적 천둥 효과음 생성기 (터치 즉시 사운드 반응 보장)
+      let audioCtx = null;
+      function playThunderSound() {
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContext) return;
+          if (!audioCtx) audioCtx = new AudioContext();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
 
-          // 깊이 순서: 오브제(z=0, renderOrder 30) -> 불(z=-0.05, renderOrder 20) -> 거품(z=-0.12, renderOrder 10) -> 영상(z=-0.18, renderOrder 1)
-          this.fireGroup = new THREE.Group();
-          this.fireGroup.position.set(0, 0, -0.05);
-          this.el.object3D.add(this.fireGroup);
+          const now = audioCtx.currentTime;
+          const duration = 1.6;
+          const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+          const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
 
-          this.bubbleGroup = new THREE.Group();
-          this.bubbleGroup.position.set(0, 0, -0.12);
-          this.el.object3D.add(this.bubbleGroup);
-
-          this.ready = false;
-          this.fireLight = null;
-          this.fireParticles = [];
-          this.smokeParticles = [];
-          this.potionBubbles = [];
-          this.modelH = 0.65;
-          this.fireBaseY = -0.32;
-          this.mouthY = 0.28;
-
-          if (this.el.fittedBounds) {
-            this.buildFX(this.el.fittedBounds);
-          }
-          this.el.addEventListener('model-fitted', (e) => {
-            this.buildFX(e.detail);
-          });
-        },
-
-        buildFX: function (info) {
-          while (this.fireGroup.children.length > 0) this.fireGroup.remove(this.fireGroup.children[0]);
-          while (this.bubbleGroup.children.length > 0) this.bubbleGroup.remove(this.bubbleGroup.children[0]);
-          this.fireParticles = [];
-          this.smokeParticles = [];
-          this.potionBubbles = [];
-
-          this.modelH = info.height;
-          const baseRadius = Math.max(info.width, info.depth) * 0.26;
-          const mouthRadius = Math.max(info.width, info.depth) * 0.24;
-
-          this.fireBaseY = info.minY + info.height * 0.04;
-          this.mouthY = info.maxY - info.height * 0.06;
-
-          // 1) 가마솥 밑바닥 조명
-          this.fireLight = new THREE.PointLight(0xff6b1a, 2.4, 3.0, 1.5);
-          this.fireLight.position.set(0, this.fireBaseY + 0.06, 0.04);
-          this.fireGroup.add(this.fireLight);
-
-          // 2) 가마솥 밑부분에 고정된 불꽃 파티클 (renderOrder = 20)
-          const FIRE_COUNT = 38;
-          for (let i = 0; i < FIRE_COUNT; i++) {
-            const mat = new THREE.SpriteMaterial({
-              map: sharedFireTex,
-              color: 0xffaa33,
-              transparent: true,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false,
-              opacity: 0.92
-            });
-            const sprite = new THREE.Sprite(mat);
-            sprite.renderOrder = 20;
-            this.fireGroup.add(sprite);
-
-            this.fireParticles.push({
-              sprite,
-              mat,
-              age: Math.random(),
-              life: 0.38 + Math.random() * 0.32,
-              angle: Math.random() * Math.PI * 2,
-              radius: (0.15 + Math.random() * 0.85) * baseRadius,
-              baseScale: (0.11 + Math.random() * 0.1) * (info.height / 0.65),
-              wobble: Math.random() * Math.PI * 2
-            });
+          for (let i = 0; i < bufferSize; i++) {
+            const t = i / audioCtx.sampleRate;
+            // 초기 번개 파열음 + 길게 울리는 저음 잔향
+            const crack = Math.exp(-t * 18) * (Math.random() * 2 - 1);
+            const rumble = Math.exp(-t * 2.4) * (Math.random() * 2 - 1) * 0.85;
+            data[i] = crack + rumble;
           }
 
-          // 3) 연기 & 시안/바이올렛 두 가지 색깔 버블 (renderOrder = 10)
-          const SMOKE_COUNT = 20;
-          for (let i = 0; i < SMOKE_COUNT; i++) {
-            const mat = new THREE.SpriteMaterial({
-              map: sharedSmokeTex,
-              color: 0xd8eeff,
-              transparent: true,
-              depthWrite: false,
-              opacity: 0.26
-            });
-            const sprite = new THREE.Sprite(mat);
-            sprite.renderOrder = 10;
-            this.bubbleGroup.add(sprite);
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = buffer;
 
-            this.smokeParticles.push({
-              sprite,
-              mat,
-              age: Math.random(),
-              life: 1.7 + Math.random() * 1.2,
-              angle: Math.random() * Math.PI * 2,
-              radius: Math.random() * mouthRadius * 0.85,
-              driftX: (Math.random() - 0.5) * 0.1,
-              driftZ: -Math.random() * 0.05,
-              startScale: (0.14 + Math.random() * 0.1) * (info.height / 0.65),
-              rotSpeed: (Math.random() - 0.5) * 1.1
-            });
-          }
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1400, now);
+          filter.frequency.exponentialRampToValueAtTime(110, now + duration);
 
-          // 시안(#6edbff)과 바이올렛(#b49cff) 두 색깔로 나오는 버블
-          const BUBBLE_COUNT = 42;
-          for (let i = 0; i < BUBBLE_COUNT; i++) {
-            const isViolet = Math.random() < 0.38;
-            const mat = new THREE.MeshStandardMaterial({
-              color: isViolet ? 0xb49cff : 0x6edbff,
-              emissive: isViolet ? 0x6a48eb : 0x22b4f5,
-              emissiveIntensity: 0.95,
-              roughness: 0.15,
-              metalness: 0.05,
-              transparent: true,
-              opacity: 0.92,
-              depthWrite: false
-            });
-            const mesh = new THREE.Mesh(sharedBubbleGeo, mat);
-            mesh.renderOrder = 11;
-            this.bubbleGroup.add(mesh);
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.01, now);
+          gain.gain.linearRampToValueAtTime(0.95, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
-            this.potionBubbles.push({
-              mesh,
-              mat,
-              age: Math.random(),
-              life: 1.2 + Math.random() * 1.1,
-              angle: Math.random() * Math.PI * 2,
-              startR: Math.random() * mouthRadius * 0.85,
-              spreadOut: (0.28 + Math.random() * 0.65) * (info.height / 0.65),
-              maxSize: (0.016 + Math.random() * 0.028) * (info.height / 0.65),
-              wobblePhase: Math.random() * Math.PI * 2
-            });
-          }
-
-          this.ready = true;
-        },
-
-        tick: function (time, timeDelta) {
-          if (!this.ready) return;
-          const dt = Math.min((timeDelta || 16) * 0.001, 0.05);
-          const elapsed = time * 0.001;
-
-          if (this.fireLight) {
-            this.fireLight.intensity = 2.3 + Math.sin(elapsed * 22) * 0.55 + Math.cos(elapsed * 37) * 0.35;
-          }
-
-          for (let i = 0; i < this.fireParticles.length; i++) {
-            const p = this.fireParticles[i];
-            p.age += dt / p.life;
-            if (p.age >= 1) {
-              p.age %= 1;
-              p.angle = Math.random() * Math.PI * 2;
-            }
-            const t = p.age;
-            const curR = p.radius * (1 - t * 0.4);
-            const y = this.fireBaseY + t * (this.modelH * 0.34);
-            const x = Math.cos(p.angle + elapsed * 1.5) * curR + Math.sin(elapsed * 11 + p.wobble) * 0.01;
-            const z = Math.sin(p.angle + elapsed * 1.5) * curR * 0.6;
-
-            p.sprite.position.set(x, y, z);
-            const scale = p.baseScale * (1 - t * 0.65) * (0.85 + Math.sin(elapsed * 18 + p.wobble) * 0.15);
-            p.sprite.scale.set(scale, scale * 1.35, 1);
-
-            if (t < 0.35) {
-              p.mat.color.setHex(0xffe484);
-            } else if (t < 0.7) {
-              p.mat.color.setHex(0xff771c);
-            } else {
-              p.mat.color.setHex(0xd92b04);
-            }
-            p.mat.opacity = Math.sin(t * Math.PI) * 0.94;
-          }
-
-          for (let i = 0; i < this.smokeParticles.length; i++) {
-            const s = this.smokeParticles[i];
-            s.age += dt / s.life;
-            if (s.age >= 1) {
-              s.age %= 1;
-              s.angle = Math.random() * Math.PI * 2;
-            }
-            const t = s.age;
-            const y = this.mouthY + t * (this.modelH * 1.15);
-            const expand = s.radius + t * (this.modelH * 0.4);
-            const x = Math.cos(s.angle) * expand + s.driftX * t;
-            const z = Math.sin(s.angle) * expand * 0.5 + s.driftZ * t;
-
-            s.sprite.position.set(x, y, z);
-            const sc = s.startScale * (0.7 + t * 2.1);
-            s.sprite.scale.set(sc, sc, 1);
-            s.mat.rotation += s.rotSpeed * dt;
-            s.mat.opacity = Math.sin(t * Math.PI) * 0.3;
-          }
-
-          for (let i = 0; i < this.potionBubbles.length; i++) {
-            const b = this.potionBubbles[i];
-            b.age += dt / b.life;
-            if (b.age >= 1) {
-              b.age %= 1;
-              b.angle = Math.random() * Math.PI * 2;
-            }
-            const t = b.age;
-            const y = this.mouthY - 0.02 + t * (this.modelH * 1.5);
-            const r = b.startR + Math.pow(t, 1.25) * b.spreadOut;
-            const wobble = Math.sin(elapsed * 5 + b.wobblePhase) * 0.03;
-            const x = Math.cos(b.angle) * r + wobble;
-            const z = Math.sin(b.angle) * r * 0.5 - Math.abs(wobble) * 0.5;
-
-            b.mesh.position.set(x, y, z);
-            const popScale = t < 0.85 ? (0.35 + (t / 0.85) * 0.85) : (1.2 * (1 - (t - 0.85) / 0.15));
-            const sc = Math.max(0.0005, b.maxSize * popScale);
-            b.mesh.scale.setScalar(sc);
-            b.mat.opacity = t < 0.85 ? 0.92 : (0.92 * (1 - (t - 0.85) / 0.15));
-          }
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          noise.start(now);
+        } catch (e) {
+          console.warn('AudioContext error:', e);
         }
-      });
+      }
 
       function formatTime(sec) {
         if (!isFinite(sec) || sec < 0) return '0:00';
@@ -500,10 +513,16 @@
       window.addEventListener('DOMContentLoaded', () => {
         const video = document.getElementById('arVideo');
         const videoPlane = document.getElementById('videoPlane');
+        const portalVeil = document.getElementById('portalVeil');
+        const portalLight = document.getElementById('portalLight');
+        const lightningFlash = document.getElementById('lightning-flash');
         const markerTarget = document.getElementById('markerTarget');
         const modelWrapper = document.getElementById('modelWrapper');
         const potRotator = document.getElementById('potRotator');
 
+        const statusPill = document.getElementById('status-pill');
+        const statusEl = document.getElementById('status');
+        const trickBtn = document.getElementById('trickBtn');
         const playBtn = document.getElementById('playToggleBtn');
         const muteBtn = document.getElementById('muteToggleBtn');
         const seekSlider = document.getElementById('seekSlider');
@@ -513,19 +532,147 @@
         const videoScaleVal = document.getElementById('videoScaleVal');
 
         let isSeeking = false;
+        let ambientLightningTimer = null;
 
+        // 렌더링 순서 고정 (포털 내부 영상: 4, 어둠 장막: 5)
         videoPlane.addEventListener('loaded', () => {
           const mesh = videoPlane.getObject3D('mesh');
-          if (mesh) mesh.renderOrder = 1;
+          if (mesh) mesh.renderOrder = 4;
         });
 
-        if (markerTarget) {
-          markerTarget.addEventListener('targetFound', () => {
-            video.play().then(() => {
-              playBtn.textContent = '일시정지';
-            }).catch(() => {});
+        portalVeil.addEventListener('loaded', () => {
+          const mesh = portalVeil.getObject3D('mesh');
+          if (mesh) mesh.renderOrder = 5;
+        });
+
+        // 번개 섬광 시퀀스 실행 함수
+        function fireLightningPulse(isFullAwakening = false) {
+          const steps = isFullAwakening
+            ? [
+                { delay: 0, flash: 0.96, light: 12.0 },
+                { delay: 75, flash: 0.12, light: 1.5 },
+                { delay: 140, flash: 0.88, light: 10.5 },
+                { delay: 230, flash: 0.25, light: 3.0 },
+                { delay: 320, flash: 0.0, light: 2.2 }
+              ]
+            : [
+                { delay: 0, flash: 0.42, light: 7.5 },
+                { delay: 70, flash: 0.05, light: 2.0 },
+                { delay: 130, flash: 0.32, light: 6.0 },
+                { delay: 210, flash: 0.0, light: 2.2 }
+              ];
+
+          steps.forEach((step) => {
+            setTimeout(() => {
+              lightningFlash.style.opacity = String(step.flash);
+              if (portalLight) {
+                portalLight.setAttribute('intensity', step.light);
+              }
+            }, step.delay);
           });
         }
+
+        // 3번 핵심: 정적 상태에서 번개와 함께 마녀 포털이 깨어나는 반전 기믹
+        function triggerWitchTrick() {
+          window.IS_TRICK_AWAKENED = true;
+          statusPill.classList.add('is-awakened');
+          statusEl.textContent = "Witch's Trick 발동 · 포털 개방됨";
+          trickBtn.textContent = '번개 다시 치기';
+
+          // 1) 번개 섬광 + 천둥 효과음
+          fireLightningPulse(true);
+          playThunderSound();
+
+          // 2) 포털 내부를 덮고 있던 검은 장막 걷어내기
+          const veilMesh = portalVeil.getObject3D('mesh');
+          if (veilMesh && veilMesh.material) {
+            veilMesh.material.opacity = 0.0;
+            veilMesh.material.needsUpdate = true;
+          }
+          portalVeil.setAttribute('visible', false);
+
+          // 3) 마녀 영상 처음부터 재생 및 소리 켜기
+          video.muted = false;
+          muteBtn.textContent = '음소거';
+          muteBtn.classList.add('active');
+          video.currentTime = 0;
+          video.play().then(() => {
+            playBtn.textContent = '일시정지';
+          }).catch(() => {});
+
+          // 4) 개방 이후에도 간헐적으로 포털 내부에서 은은한 번개가 치도록 유지
+          if (ambientLightningTimer) clearInterval(ambientLightningTimer);
+          ambientLightningTimer = setInterval(() => {
+            if (window.IS_MARKER_VISIBLE && window.IS_TRICK_AWAKENED) {
+              fireLightningPulse(false);
+            }
+          }, 4800);
+        }
+
+        // 초기 정적 상태로 되돌리기
+        function resetToCalmState() {
+          window.IS_TRICK_AWAKENED = false;
+          if (ambientLightningTimer) {
+            clearInterval(ambientLightningTimer);
+            ambientLightningTimer = null;
+          }
+          statusPill.classList.remove('is-awakened');
+          statusEl.textContent = window.IS_MARKER_VISIBLE
+            ? '화면을 터치하거나 흔들어 마법 깨우기'
+            : '포스터 마커를 카메라에 비춰주세요';
+          trickBtn.textContent = '번개 트릭';
+
+          const veilMesh = portalVeil.getObject3D('mesh');
+          if (veilMesh && veilMesh.material) {
+            veilMesh.material.opacity = 0.94;
+            veilMesh.material.needsUpdate = true;
+          }
+          portalVeil.setAttribute('visible', true);
+
+          video.pause();
+          video.currentTime = 0;
+          video.muted = true;
+          playBtn.textContent = '재생';
+          muteBtn.textContent = '소리 켜기';
+          muteBtn.classList.remove('active');
+        }
+
+        // 마커 인식 상태 전환
+        if (markerTarget) {
+          markerTarget.addEventListener('targetFound', () => {
+            window.IS_MARKER_VISIBLE = true;
+            if (!window.IS_TRICK_AWAKENED) {
+              statusEl.textContent = '화면을 터치하거나 흔들어 마법 깨우기';
+            } else {
+              statusEl.textContent = "Witch's Trick 발동 · 포털 개방됨";
+              video.play().catch(() => {});
+            }
+          });
+
+          markerTarget.addEventListener('targetLost', () => {
+            window.IS_MARKER_VISIBLE = false;
+            statusEl.textContent = '포스터 마커를 카메라에 비춰주세요';
+          });
+        }
+
+        // 하단 '번개 트릭' 버튼 클릭
+        trickBtn.addEventListener('click', () => {
+          triggerWitchTrick();
+        });
+
+        // 스마트폰 흔들기(Shake) 감지 -> 번개 트릭 발동
+        let lastShakeTime = 0;
+        window.addEventListener('devicemotion', (e) => {
+          if (!window.IS_MARKER_VISIBLE) return;
+          const acc = e.accelerationIncludingGravity;
+          if (!acc) return;
+          const total = Math.abs(acc.x || 0) + Math.abs(acc.y || 0) + Math.abs(acc.z || 0);
+          const now = Date.now();
+          if (total > 34 && now - lastShakeTime > 1500) {
+            lastShakeTime = now;
+            triggerWitchTrick();
+          }
+        });
 
         function syncVideoMetadata() {
           if (isFinite(video.duration) && video.duration > 0) {
@@ -535,21 +682,26 @@
 
           if (video.videoWidth && video.videoHeight && videoPlane) {
             const aspect = video.videoWidth / video.videoHeight;
-            const baseSize = 0.88;
+            // 포털 내부(z = -0.45)를 가득 채우는 비율
+            const baseHeight = 1.28;
             if (aspect >= 1) {
-              videoPlane.setAttribute('width', baseSize);
-              videoPlane.setAttribute('height', baseSize / aspect);
+              videoPlane.setAttribute('width', baseHeight * aspect);
+              videoPlane.setAttribute('height', baseHeight);
             } else {
-              videoPlane.setAttribute('height', baseSize);
-              videoPlane.setAttribute('width', baseSize * aspect);
+              videoPlane.setAttribute('height', baseHeight);
+              videoPlane.setAttribute('width', baseHeight * aspect);
             }
           }
         }
 
         playBtn.addEventListener('click', () => {
           if (video.paused) {
-            video.play();
-            playBtn.textContent = '일시정지';
+            if (!window.IS_TRICK_AWAKENED) {
+              triggerWitchTrick();
+            } else {
+              video.play();
+              playBtn.textContent = '일시정지';
+            }
           } else {
             video.pause();
             playBtn.textContent = '재생';
@@ -563,9 +715,7 @@
         });
 
         video.addEventListener('loadedmetadata', syncVideoMetadata);
-        if (video.readyState >= 1) {
-          syncVideoMetadata();
-        }
+        if (video.readyState >= 1) syncVideoMetadata();
 
         video.addEventListener('timeupdate', () => {
           if (!isSeeking && isFinite(video.duration)) {
@@ -587,15 +737,19 @@
           isSeeking = false;
         });
 
+        // 포털 내부 영상 크기 조절
         videoScaleSlider.addEventListener('input', () => {
           const s = Number(videoScaleSlider.value);
           videoPlane.object3D.scale.set(s, s, s);
           videoScaleVal.textContent = `${s.toFixed(1)}x`;
         });
 
-        // 가마솥 전용 손가락 제스처 (한 손가락: 360도 회전 / 두 손가락: 크기 및 위치 조절)
+        // 터치 제스처: 짧은 탭(10px 미만 이동) -> 번개 트릭 발동 / 드래그 -> 가마솥 360도 회전
         let isDragging = false;
         let isPinching = false;
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchStartTime = 0;
         let prevX = 0;
         let prevY = 0;
         let prevMidX = 0;
@@ -616,8 +770,11 @@
           if (e.touches.length === 1) {
             isDragging = true;
             isPinching = false;
-            prevX = e.touches[0].clientX;
-            prevY = e.touches[0].clientY;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchStartTime = Date.now();
+            prevX = touchStartX;
+            prevY = touchStartY;
           } else if (e.touches.length === 2) {
             isDragging = false;
             isPinching = true;
@@ -644,7 +801,7 @@
             const dist = getTouchDist(e.touches[0], e.touches[1]);
             if (startDist > 0) {
               const factor = dist / startDist;
-              const nextS = Math.min(4.0, Math.max(0.25, startScale * factor));
+              const nextS = Math.min(3.5, Math.max(0.3, startScale * factor));
               modelWrapper.object3D.scale.set(nextS, nextS, nextS);
             }
             const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
@@ -658,6 +815,14 @@
 
         window.addEventListener('touchend', (e) => {
           if (e.touches.length === 0) {
+            if (isDragging) {
+              const moveDist = Math.hypot(prevX - touchStartX, prevY - touchStartY);
+              const elapsed = Date.now() - touchStartTime;
+              // 드래그가 아닌 가벼운 터치(Tap)일 때 번개 반전 기믹 실행
+              if (moveDist < 12 && elapsed < 350) {
+                triggerWitchTrick();
+              }
+            }
             isDragging = false;
             isPinching = false;
           } else if (e.touches.length === 1) {
@@ -668,19 +833,34 @@
           }
         });
 
-        window.addEventListener('touchcancel', () => {
-          isDragging = false;
-          isPinching = false;
+        // PC 브라우저 클릭 테스트 지원
+        window.addEventListener('click', (e) => {
+          if (e.target && e.target.closest && e.target.closest('#hud-controls')) return;
+          if (!('ontouchstart' in window)) {
+            triggerWitchTrick();
+          }
         });
+
+        resetToCalmState();
       });
     </script>
   </head>
+
   <body>
-    <div id="modelStatus">모델 불러오는 중...</div>
+    <div id="lightning-flash"></div>
+
+    <div id="top-hud">
+      <div id="brand-title">Witch's Trick</div>
+      <div id="status-pill">
+        <span id="status-dot"></span>
+        <div id="status">포스터 마커를 카메라에 비춰주세요</div>
+      </div>
+    </div>
 
     <div id="hud-controls">
       <div class="control-row">
-        <button id="playToggleBtn" class="ar-btn" type="button">일시정지</button>
+        <button id="trickBtn" class="ar-btn accent" type="button">번개 트릭</button>
+        <button id="playToggleBtn" class="ar-btn" type="button">재생</button>
         <button id="muteToggleBtn" class="ar-btn" type="button">소리 켜기</button>
       </div>
       <div class="slider-row">
@@ -689,8 +869,8 @@
         <span id="durationTime" class="slider-val">0:00</span>
       </div>
       <div class="slider-row">
-        <span class="slider-label">영상 크기</span>
-        <input id="videoScaleSlider" type="range" min="0.3" max="2.5" step="0.05" value="1" />
+        <span class="slider-label">포털 크기</span>
+        <input id="videoScaleSlider" type="range" min="0.5" max="2.0" step="0.05" value="1" />
         <span id="videoScaleVal" class="slider-val">1.0x</span>
       </div>
     </div>
@@ -699,7 +879,7 @@
       mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
       gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
       color-space="sRGB"
-      renderer="colorManagement: true"
+      renderer="colorManagement: true; sortObjects: true;"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false"
     >
@@ -709,7 +889,6 @@
           id="arVideo"
           src="./AR_boiling.mp4"
           loop="true"
-          autoplay
           playsinline
           webkit-playsinline
           crossorigin="anonymous"
@@ -718,33 +897,54 @@
         ></video>
       </a-assets>
 
-      <a-light type="ambient" intensity="1.6"></a-light>
-      <a-light type="directional" position="1 2 3" intensity="1.5"></a-light>
+      <a-light type="ambient" intensity="1.25"></a-light>
+      <a-light type="directional" position="1 2 3" intensity="1.4" color="#d8ecff"></a-light>
 
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
       <a-entity id="markerTarget" mindar-image-target="targetIndex: 0">
-        <!-- 4순서(맨 뒤): 영상 -->
+        <!-- 1. 포스터 액체 웅덩이 3D 포털 마스크 및 내부 우물 벽면 -->
+        <a-entity liquid-portal="holeWidth: 0.72; holeHeight: 0.94; offsetY: -0.02; depth: 0.58"></a-entity>
+
+        <!-- 2. 포털 내부 조명 (번개 섬광 연동) -->
+        <a-light
+          id="portalLight"
+          type="point"
+          color="#9beeff"
+          intensity="1.5"
+          distance="2.5"
+          position="0 0.05 -0.18"
+        ></a-light>
+
+        <!-- 3. 포털 깊숙한 안쪽(z = -0.45)에 매립된 마녀 영상 -->
         <a-video
           id="videoPlane"
           src="#arVideo"
-          position="0 0.24 -0.18"
-          width="0.5"
-          height="0.9"
+          position="0 -0.02 -0.45"
+          width="0.72"
+          height="1.28"
           scale="1 1 1"
         ></a-video>
 
-        <!-- 1~3순서: 오브제(맨 앞) -> 불(가마솥 밑 고정) -> 거품(뒤에서 상승) -->
+        <!-- 4. 트릭 발동 전까지 포털 내부를 어둡게 가리는 액체 장막 -->
+        <a-plane
+          id="portalVeil"
+          position="0 -0.02 -0.12"
+          width="1.6"
+          height="1.8"
+          material="color: #05060d; transparent: true; opacity: 0.94; depthWrite: false;"
+        ></a-plane>
+
+        <!-- 5. 포털 입구 하단 앞쪽에 떠 있는 3D 가마솥 (손가락 360도 회전 가능) -->
         <a-entity
           id="modelWrapper"
-          position="0 -0.12 0.28"
+          position="0 -0.26 0.14"
           scale="1 1 1"
-          cauldron-fx
         >
           <a-entity id="potRotator">
             <a-entity
               gltf-model="#arModel"
-              auto-fit-model="targetSize: 0.65; fallbackSrc: ./AR_boiling.glb"
+              auto-fit-model="targetSize: 0.44; fallbackSrc: ./AR_boiling.glb"
               animation-mixer
             ></a-entity>
           </a-entity>
