@@ -35,10 +35,14 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #04060c;
+        background: transparent !important;
         font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
         color: var(--text-main);
         touch-action: none;
+      }
+
+      a-scene {
+        background: transparent !important;
       }
 
       /* 화면 전체 번개 섬광 오버레이 */
@@ -238,7 +242,7 @@
             };
           };
 
-          // 바깥 영역 전체를 덮되 포털 구멍만 뚫린 셰이프 생성
+          // 바깥 영역 전체를 덮되 포털 구멍만 뚫린 셰이프
           const outerW = 12.0;
           const outerH = 12.0;
           const maskShape = new THREE.Shape();
@@ -260,7 +264,7 @@
 
           const maskGeo = new THREE.ShapeGeometry(maskShape);
 
-          // A-1. 바깥 영역의 우물 벽면·영상을 가려 카메라 배경이 나오게 하는 깊이 마스크 ( 불투명 패스 )
+          // A-1. 바깥 영역의 우물 벽면·영상을 가려 카메라 배경이 나오게 하는 깊이 마스크
           const depthMaskMat = new THREE.MeshBasicMaterial({
             colorWrite: false,
             depthWrite: true,
@@ -271,13 +275,13 @@
           depthMaskMesh.renderOrder = 1;
           this.el.object3D.add(depthMaskMesh);
 
-          // A-2. 테두리 바깥쪽 실시간 카메라 화면에 어두운 반투명 오퍼시티를 입혀 포털이 깊은 우물처럼 보이게 함
+          // A-2. 테두리 바깥쪽 실시간 카메라 화면에 어두운 반투명 오퍼시티를 입힘
           const outerDimMat = new THREE.MeshBasicMaterial({
             color: 0x020308,
             transparent: true,
             opacity: this.data.outerDarkness,
             depthWrite: false,
-            depthTest: false,
+            depthTest: true,
             side: THREE.DoubleSide
           });
           const outerDimMesh = new THREE.Mesh(maskGeo, outerDimMat);
@@ -330,7 +334,7 @@
           wallMesh.renderOrder = 3;
           this.el.object3D.add(wallMesh);
 
-          // C. 포털 입구 테두리 및 우물 안쪽 음영 링 생성 헬퍼
+          // C. 포털 입구 테두리 및 우물 안쪽 음영 링 생성
           const createRimBand = (outerScale, innerScale, hexColor, opacity, zOffset, order) => {
             const shape = new THREE.Shape();
             for (let i = 0; i <= SEGMENTS; i++) {
@@ -365,17 +369,16 @@
             this.el.object3D.add(mesh);
           };
 
-          // 더 짙은 딥 네이비(Deep Navy) 리퀴드 테두리 + 우물 안쪽 깊은 그림자 링
           createRimBand(1.038, 0.992, 0x040a1c, 0.96, 0.003, 6);
           createRimBand(0.995, 0.966, 0x081333, 0.86, 0.0035, 7);
           createRimBand(0.968, 0.89, 0x02040a, 0.45, -0.14, 8);
         }
       });
 
-      // 2. 가마솥 모델 자동 정렬 및 재질 보정
+      // 2. 가마솥 모델 자동 정렬 및 최상단 레이어 설정
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
-          targetSize: { type: 'number', default: 0.54 },
+          targetSize: { type: 'number', default: 0.56 },
           fallbackSrc: { type: 'string', default: './AR_boiling.glb' }
         },
         init: function () {
@@ -404,8 +407,8 @@
             root.traverse((node) => {
               if (node.isMesh) {
                 meshCount++;
-                // 가마솥은 바깥 어두운 레이어(5)와 테두리(6,7)보다 앞(10)에 렌더링
-                node.renderOrder = 10;
+                // 모든 레이어(마스크 1, 벽면 3, 영상 4, 어둠 5, 테두리 6~8)보다 앞인 최상단(50)에 배치
+                node.renderOrder = 50;
                 const mBox = new THREE.Box3().setFromObject(node);
                 if (!mBox.isEmpty()) {
                   fullBox.union(mBox);
@@ -422,6 +425,8 @@
                   const mats = Array.isArray(node.material) ? node.material : [node.material];
                   mats.forEach((mat) => {
                     mat.side = THREE.DoubleSide;
+                    mat.depthTest = true;
+                    mat.depthWrite = true;
                     if (typeof mat.metalness === 'number') mat.metalness = 0.35;
                     if (typeof mat.roughness === 'number') mat.roughness = 0.35;
                     if (mat.color && mat.color.r < 0.12 && mat.color.g < 0.12 && mat.color.b < 0.12) {
@@ -478,7 +483,7 @@
         }
       });
 
-      // 3. 천둥 효과음 생성기 (영상 재생과 완전히 독립)
+      // 3. 천둥 효과음 생성기 (영상 재생과 독립)
       let audioCtx = null;
       function playThunderSound() {
         try {
@@ -558,7 +563,6 @@
           if (mesh) mesh.renderOrder = 4;
         });
 
-        // 번개 효과만 단독 실행 (영상 재생·시간·음소거에는 전혀 영향을 주지 않음)
         function triggerLightning() {
           lightningTimeouts.forEach((id) => clearTimeout(id));
           lightningTimeouts = [];
@@ -584,7 +588,6 @@
           playThunderSound();
         }
 
-        // 마커 인식 시 영상은 독립적으로 자동 반복 재생
         if (markerTarget) {
           markerTarget.addEventListener('targetFound', () => {
             window.IS_MARKER_VISIBLE = true;
@@ -617,7 +620,6 @@
 
           if (video.videoWidth && video.videoHeight && videoPlane) {
             const aspect = video.videoWidth / video.videoHeight;
-            // z = -0.55 깊이에서도 포털(1.30 x 1.70)을 빈틈없이 꽉 채우도록 가로·세로 최소 크기 보장
             const minCoverW = 2.35;
             const minCoverH = 3.05;
             let w = minCoverW;
@@ -678,7 +680,7 @@
           videoScaleVal.textContent = `${s.toFixed(1)}x`;
         });
 
-        // 터치 제스처: 화면 탭 -> 번개만 실행 / 드래그 -> 가마솥 360도 회전 / 핀치 -> 가마솥 크기·위치
+        // 터치 제스처: 화면 탭 -> 번개 실행 / 드래그 -> 가마솥 360도 회전 / 핀치 -> 가마솥 크기·위치
         let isDragging = false;
         let isPinching = false;
         let touchStartX = 0;
@@ -809,7 +811,7 @@
       mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
       gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
       color-space="sRGB"
-      renderer="colorManagement: true; sortObjects: true;"
+      renderer="alpha: true; colorManagement: true; sortObjects: true;"
       vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false"
     >
@@ -857,16 +859,16 @@
           scale="1 1 1"
         ></a-video>
 
-        <!-- 4. 포털 하단 앞쪽에 걸친 3D 가마솥 (손가락 360도 회전 및 크기·위치 조절) -->
+        <!-- 4. 최상단 레이어(z = 0.32, renderOrder = 50)에 배치된 3D 가마솥 -->
         <a-entity
           id="modelWrapper"
-          position="0 -0.44 0.16"
+          position="0 -0.34 0.32"
           scale="1 1 1"
         >
           <a-entity id="potRotator">
             <a-entity
               gltf-model="#arModel"
-              auto-fit-model="targetSize: 0.54; fallbackSrc: ./AR_boiling.glb"
+              auto-fit-model="targetSize: 0.56; fallbackSrc: ./AR_boiling.glb"
               animation-mixer
             ></a-entity>
           </a-entity>
