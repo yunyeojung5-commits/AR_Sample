@@ -15,14 +15,6 @@
         overflow: hidden;
         touch-action: none;
       }
-      #bubble-canvas {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        z-index: 9998;
-        pointer-events: none;
-      }
       #modelStatus {
         position: fixed;
         top: 14px;
@@ -105,8 +97,6 @@
     </style>
 
     <script>
-      window.IS_MARKER_VISIBLE = false;
-
       // 불꽃 · 연기용 부드러운 원형 그라데이션 텍스처
       function createRadialTexture(stops) {
         const size = 128;
@@ -145,7 +135,7 @@
           ]);
         }
         if (!sharedBubbleGeo) {
-          sharedBubbleGeo = new THREE.SphereGeometry(1, 14, 14);
+          sharedBubbleGeo = new THREE.SphereGeometry(1, 16, 16);
         }
       }
 
@@ -167,7 +157,6 @@
             const originalParent = root.parent;
             if (!originalParent) return;
 
-            // 포스터와 나란히 서도록 X축 +90도 세운 상태에서 실제 바운딩 박스 계산
             const tempParent = new THREE.Group();
             root.position.set(0, 0, 0);
             root.rotation.set(Math.PI / 2, 0, 0);
@@ -283,12 +272,12 @@
         }
       });
 
-      // 가마솥 밑 고정 불꽃(2순서) + 가마솥 뒤 상승 거품(3순서)
+      // 가마솥 밑 고정 불꽃(2순서) + 시안·바이올렛 두 색깔 버블 & 연기(3순서)
       AFRAME.registerComponent('cauldron-fx', {
         init: function () {
           ensureSharedFXAssets();
 
-          // 깊이 순서: 오브제(z=0, renderOrder 30) -> 불(z=-0.05, renderOrder 20) -> 거품(z=-0.12, renderOrder 10) -> 영상(z=-0.42, renderOrder 1)
+          // 깊이 순서: 오브제(z=0, renderOrder 30) -> 불(z=-0.05, renderOrder 20) -> 거품(z=-0.12, renderOrder 10) -> 영상(z=-0.18, renderOrder 1)
           this.fireGroup = new THREE.Group();
           this.fireGroup.position.set(0, 0, -0.05);
           this.el.object3D.add(this.fireGroup);
@@ -325,9 +314,7 @@
           const baseRadius = Math.max(info.width, info.depth) * 0.26;
           const mouthRadius = Math.max(info.width, info.depth) * 0.24;
 
-          // 불꽃은 가마솥 맨 밑바닥 부분에만 고정
           this.fireBaseY = info.minY + info.height * 0.04;
-          // 거품은 가마솥 윗입구에서 피어오름
           this.mouthY = info.maxY - info.height * 0.06;
 
           // 1) 가마솥 밑바닥 조명
@@ -362,7 +349,7 @@
             });
           }
 
-          // 3) 가마솥 뒤쪽에서 위로 피어오르는 연기 & 3D 물약 거품 (renderOrder = 10)
+          // 3) 연기 & 시안/바이올렛 두 가지 색깔 버블 (renderOrder = 10)
           const SMOKE_COUNT = 20;
           for (let i = 0; i < SMOKE_COUNT; i++) {
             const mat = new THREE.SpriteMaterial({
@@ -390,17 +377,18 @@
             });
           }
 
-          const BUBBLE_COUNT = 34;
+          // 시안(#6edbff)과 바이올렛(#b49cff) 두 색깔로 나오는 버블
+          const BUBBLE_COUNT = 42;
           for (let i = 0; i < BUBBLE_COUNT; i++) {
-            const isViolet = Math.random() < 0.28;
+            const isViolet = Math.random() < 0.38;
             const mat = new THREE.MeshStandardMaterial({
               color: isViolet ? 0xb49cff : 0x6edbff,
-              emissive: isViolet ? 0x5b3fd6 : 0x1ea8e8,
-              emissiveIntensity: 0.85,
-              roughness: 0.12,
+              emissive: isViolet ? 0x6a48eb : 0x22b4f5,
+              emissiveIntensity: 0.95,
+              roughness: 0.15,
               metalness: 0.05,
               transparent: true,
-              opacity: 0.84,
+              opacity: 0.92,
               depthWrite: false
             });
             const mesh = new THREE.Mesh(sharedBubbleGeo, mat);
@@ -414,8 +402,8 @@
               life: 1.2 + Math.random() * 1.1,
               angle: Math.random() * Math.PI * 2,
               startR: Math.random() * mouthRadius * 0.85,
-              spreadOut: (0.28 + Math.random() * 0.62) * (info.height / 0.65),
-              maxSize: (0.015 + Math.random() * 0.026) * (info.height / 0.65),
+              spreadOut: (0.28 + Math.random() * 0.65) * (info.height / 0.65),
+              maxSize: (0.016 + Math.random() * 0.028) * (info.height / 0.65),
               wobblePhase: Math.random() * Math.PI * 2
             });
           }
@@ -428,12 +416,10 @@
           const dt = Math.min((timeDelta || 16) * 0.001, 0.05);
           const elapsed = time * 0.001;
 
-          // 불빛 일렁임
           if (this.fireLight) {
             this.fireLight.intensity = 2.3 + Math.sin(elapsed * 22) * 0.55 + Math.cos(elapsed * 37) * 0.35;
           }
 
-          // 가마솥 밑부분에 고정된 불꽃 업데이트
           for (let i = 0; i < this.fireParticles.length; i++) {
             const p = this.fireParticles[i];
             p.age += dt / p.life;
@@ -443,7 +429,6 @@
             }
             const t = p.age;
             const curR = p.radius * (1 - t * 0.4);
-            // 가마솥 하단(전체 높이의 아래 34% 이내)에만 머물도록 고정
             const y = this.fireBaseY + t * (this.modelH * 0.34);
             const x = Math.cos(p.angle + elapsed * 1.5) * curR + Math.sin(elapsed * 11 + p.wobble) * 0.01;
             const z = Math.sin(p.angle + elapsed * 1.5) * curR * 0.6;
@@ -462,7 +447,6 @@
             p.mat.opacity = Math.sin(t * Math.PI) * 0.94;
           }
 
-          // 연기 업데이트 (가마솥 뒤에서 위로 상승)
           for (let i = 0; i < this.smokeParticles.length; i++) {
             const s = this.smokeParticles[i];
             s.age += dt / s.life;
@@ -483,7 +467,6 @@
             s.mat.opacity = Math.sin(t * Math.PI) * 0.3;
           }
 
-          // 3D 물약 거품 업데이트 (가마솥 뒤에서 위로 상승)
           for (let i = 0; i < this.potionBubbles.length; i++) {
             const b = this.potionBubbles[i];
             b.age += dt / b.life;
@@ -492,7 +475,7 @@
               b.angle = Math.random() * Math.PI * 2;
             }
             const t = b.age;
-            const y = this.mouthY - 0.02 + t * (this.modelH * 1.45);
+            const y = this.mouthY - 0.02 + t * (this.modelH * 1.5);
             const r = b.startR + Math.pow(t, 1.25) * b.spreadOut;
             const wobble = Math.sin(elapsed * 5 + b.wobblePhase) * 0.03;
             const x = Math.cos(b.angle) * r + wobble;
@@ -502,7 +485,7 @@
             const popScale = t < 0.85 ? (0.35 + (t / 0.85) * 0.85) : (1.2 * (1 - (t - 0.85) / 0.15));
             const sc = Math.max(0.0005, b.maxSize * popScale);
             b.mesh.scale.setScalar(sc);
-            b.mat.opacity = t < 0.85 ? 0.85 : (0.85 * (1 - (t - 0.85) / 0.15));
+            b.mat.opacity = t < 0.85 ? 0.92 : (0.92 * (1 - (t - 0.85) / 0.15));
           }
         }
       });
@@ -531,22 +514,16 @@
 
         let isSeeking = false;
 
-        // 영상이 항상 맨 뒤(renderOrder = 1)에 그려지도록 설정
         videoPlane.addEventListener('loaded', () => {
           const mesh = videoPlane.getObject3D('mesh');
           if (mesh) mesh.renderOrder = 1;
         });
 
-        // 마커 인식 시 영상 자동 반복 재생 + 거품 활성화
         if (markerTarget) {
           markerTarget.addEventListener('targetFound', () => {
-            window.IS_MARKER_VISIBLE = true;
             video.play().then(() => {
               playBtn.textContent = '일시정지';
             }).catch(() => {});
-          });
-          markerTarget.addEventListener('targetLost', () => {
-            window.IS_MARKER_VISIBLE = false;
           });
         }
 
@@ -569,7 +546,6 @@
           }
         }
 
-        // 일시정지 / 재생 버튼
         playBtn.addEventListener('click', () => {
           if (video.paused) {
             video.play();
@@ -580,7 +556,6 @@
           }
         });
 
-        // 소리 켜기 / 음소거 버튼
         muteBtn.addEventListener('click', () => {
           video.muted = !video.muted;
           muteBtn.textContent = video.muted ? '소리 켜기' : '음소거';
@@ -599,7 +574,6 @@
           }
         });
 
-        // 영상 재생바 조작
         seekSlider.addEventListener('pointerdown', () => { isSeeking = true; });
         seekSlider.addEventListener('input', () => {
           currentTimeEl.textContent = formatTime(Number(seekSlider.value));
@@ -613,7 +587,6 @@
           isSeeking = false;
         });
 
-        // 영상 크기 조절 슬라이더 (재생바처럼 즉시 반영)
         videoScaleSlider.addEventListener('input', () => {
           const s = Number(videoScaleSlider.value);
           videoPlane.object3D.scale.set(s, s, s);
@@ -662,7 +635,6 @@
             e.preventDefault();
             const dx = e.touches[0].clientX - prevX;
             const dy = e.touches[0].clientY - prevY;
-            // 어느 각도에서도 상하좌우 360도 자연스럽게 회전
             potRotator.object3D.rotateOnWorldAxis(worldAxisY, dx * 0.012);
             potRotator.object3D.rotateOnWorldAxis(worldAxisX, dy * 0.012);
             prevX = e.touches[0].clientX;
@@ -700,131 +672,10 @@
           isDragging = false;
           isPinching = false;
         });
-
-        // 화면 전체 2D 물약 거품 애니메이션 (기존 톤 유지)
-        const bubbleCanvas = document.getElementById('bubble-canvas');
-        const bCtx = bubbleCanvas.getContext('2d');
-        const screenBubbles = [];
-        const screenPops = [];
-        const MAX_SCREEN_BUBBLES = 54;
-
-        function resizeBubbleCanvas() {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          bubbleCanvas.width = Math.floor(window.innerWidth * dpr);
-          bubbleCanvas.height = Math.floor(window.innerHeight * dpr);
-          bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-        window.addEventListener('resize', resizeBubbleCanvas);
-        resizeBubbleCanvas();
-
-        function spawnScreenBubble(initial = false) {
-          const w = window.innerWidth;
-          const h = window.innerHeight;
-          const spreadX = initial ? Math.random() * w : (w * 0.5 + (Math.random() - 0.5) * w * 0.8);
-          const startY = initial ? Math.random() * h : (h * (0.68 + Math.random() * 0.34));
-          const isViolet = Math.random() < 0.28;
-
-          return {
-            x: spreadX,
-            y: startY,
-            vx: (Math.random() - 0.5) * 34,
-            vy: -(40 + Math.random() * 68),
-            r: 4 + Math.random() * 14,
-            wobblePhase: Math.random() * Math.PI * 2,
-            wobbleSpeed: 2.0 + Math.random() * 2.5,
-            wobbleAmp: 12 + Math.random() * 24,
-            alpha: 0.36 + Math.random() * 0.44,
-            hue: isViolet ? '175, 150, 255' : '110, 219, 255',
-            popY: h * (0.06 + Math.random() * 0.48)
-          };
-        }
-
-        for (let i = 0; i < MAX_SCREEN_BUBBLES; i++) {
-          screenBubbles.push(spawnScreenBubble(true));
-        }
-
-        let lastTime = performance.now();
-        function animateScreenBubbles(now) {
-          const dt = Math.min((now - lastTime) * 0.001, 0.05);
-          lastTime = now;
-
-          const w = window.innerWidth;
-          const h = window.innerHeight;
-          bCtx.clearRect(0, 0, w, h);
-
-          if (window.IS_MARKER_VISIBLE) {
-            for (let i = 0; i < screenBubbles.length; i++) {
-              const b = screenBubbles[i];
-              b.y += b.vy * dt;
-              b.x += b.vx * dt;
-              b.wobblePhase += b.wobbleSpeed * dt;
-              b.r += 1.4 * dt;
-
-              const drawX = b.x + Math.sin(b.wobblePhase) * b.wobbleAmp;
-
-              if (b.y < b.popY || b.y < -30 || drawX < -40 || drawX > w + 40) {
-                if (b.y > 0 && drawX > 0 && drawX < w) {
-                  screenPops.push({
-                    x: drawX,
-                    y: b.y,
-                    r: b.r * 0.85,
-                    maxR: b.r * 1.9,
-                    alpha: 0.65,
-                    hue: b.hue
-                  });
-                }
-                screenBubbles[i] = spawnScreenBubble(false);
-                continue;
-              }
-
-              const grad = bCtx.createRadialGradient(
-                drawX - b.r * 0.3,
-                b.y - b.r * 0.3,
-                b.r * 0.1,
-                drawX,
-                b.y,
-                b.r
-              );
-              grad.addColorStop(0, `rgba(255, 255, 255, ${b.alpha * 0.55})`);
-              grad.addColorStop(0.45, `rgba(${b.hue}, ${b.alpha * 0.22})`);
-              grad.addColorStop(0.85, `rgba(${b.hue}, ${b.alpha * 0.55})`);
-              grad.addColorStop(1, `rgba(255, 255, 255, ${b.alpha * 0.85})`);
-
-              bCtx.beginPath();
-              bCtx.arc(drawX, b.y, b.r, 0, Math.PI * 2);
-              bCtx.fillStyle = grad;
-              bCtx.fill();
-
-              bCtx.beginPath();
-              bCtx.arc(drawX - b.r * 0.34, b.y - b.r * 0.34, Math.max(1.2, b.r * 0.22), 0, Math.PI * 2);
-              bCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, b.alpha + 0.3)})`;
-              bCtx.fill();
-            }
-
-            for (let i = screenPops.length - 1; i >= 0; i--) {
-              const p = screenPops[i];
-              p.r += 48 * dt;
-              p.alpha -= 2.4 * dt;
-              if (p.alpha <= 0 || p.r >= p.maxR) {
-                screenPops.splice(i, 1);
-                continue;
-              }
-              bCtx.beginPath();
-              bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-              bCtx.strokeStyle = `rgba(${p.hue}, ${p.alpha})`;
-              bCtx.lineWidth = 1.4;
-              bCtx.stroke();
-            }
-          }
-
-          requestAnimationFrame(animateScreenBubbles);
-        }
-        requestAnimationFrame(animateScreenBubbles);
       });
     </script>
   </head>
   <body>
-    <canvas id="bubble-canvas"></canvas>
     <div id="modelStatus">모델 불러오는 중...</div>
 
     <div id="hud-controls">
