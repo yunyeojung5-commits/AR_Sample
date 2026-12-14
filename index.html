@@ -15,13 +15,13 @@
 
     <style>
       :root {
-        --bg-obsidian: rgba(6, 9, 18, 0.84);
-        --bg-navy: rgba(11, 20, 44, 0.82);
+        --bg-obsidian: rgba(6, 9, 18, 0.86);
+        --bg-navy: rgba(11, 20, 44, 0.84);
         --accent-navy: #12224a;
-        --accent-ice: #c8d8f8;
-        --rim-light: rgba(112, 140, 204, 0.34);
+        --accent-ice: #dce7ff;
+        --rim-light: rgba(132, 160, 224, 0.42);
         --text-main: #f2f5fc;
-        --text-sub: rgba(196, 210, 238, 0.76);
+        --text-sub: rgba(196, 210, 238, 0.78);
       }
 
       * {
@@ -45,19 +45,14 @@
         background: transparent !important;
       }
 
-      /* 화면 전체 번개 섬광 오버레이 */
-      #lightning-flash {
+      /* 여러 갈래 번개 줄기 + 위치별 섬광 캔버스 */
+      #lightning-canvas {
         position: fixed;
         inset: 0;
+        width: 100%;
+        height: 100%;
         z-index: 9995;
         pointer-events: none;
-        opacity: 0;
-        background: radial-gradient(
-          circle at 50% 45%,
-          rgba(238, 244, 255, 0.92) 0%,
-          rgba(120, 148, 210, 0.52) 46%,
-          rgba(6, 12, 32, 0.48) 100%
-        );
       }
 
       /* 상단 타이틀 & 상태 HUD */
@@ -83,7 +78,7 @@
         color: var(--accent-ice);
         text-shadow:
           0 2px 12px rgba(0, 0, 0, 0.94),
-          0 0 18px rgba(120, 152, 220, 0.42);
+          0 0 18px rgba(120, 152, 220, 0.45);
       }
 
       #status-pill {
@@ -120,6 +115,66 @@
         font-size: 12px;
         font-weight: 500;
         white-space: nowrap;
+      }
+
+      /* 눈에 잘 띄는 화면 터치 유도 배너 */
+      #touch-prompt {
+        position: fixed;
+        bottom: calc(max(18px, env(safe-area-inset-bottom)) + 132px);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9998;
+        display: none;
+        align-items: center;
+        gap: 9px;
+        padding: 11px 22px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, rgba(10, 18, 40, 0.92), rgba(22, 38, 82, 0.92));
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1.5px solid rgba(182, 206, 255, 0.72);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        pointer-events: none;
+        box-shadow:
+          0 10px 28px rgba(0, 0, 0, 0.75),
+          0 0 22px rgba(130, 168, 255, 0.42),
+          inset 0 1px 1px rgba(255, 255, 255, 0.25);
+        animation: promptPulse 2.2s infinite ease-in-out;
+      }
+
+      #touch-prompt.is-visible {
+        display: inline-flex;
+      }
+
+      .bolt-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: rgba(182, 206, 255, 0.22);
+        color: #dce7ff;
+        font-size: 13px;
+      }
+
+      @keyframes promptPulse {
+        0%, 100% {
+          transform: translateX(-50%) scale(1);
+          box-shadow:
+            0 10px 28px rgba(0, 0, 0, 0.75),
+            0 0 18px rgba(130, 168, 255, 0.35);
+        }
+        50% {
+          transform: translateX(-50%) scale(1.04);
+          box-shadow:
+            0 12px 32px rgba(0, 0, 0, 0.82),
+            0 0 30px rgba(182, 206, 255, 0.68);
+        }
       }
 
       /* 하단 컨트롤 바 */
@@ -368,7 +423,7 @@
         }
       });
 
-      // 2. 가마솥 모델 자동 정렬 및 최상단 레이어(renderOrder = 50) 설정
+      // 2. 가마솥 모델 자동 정렬 및 최상단 레이어(renderOrder = 50) 설정 (기존 그대로 유지)
       AFRAME.registerComponent('auto-fit-model', {
         schema: {
           targetSize: { type: 'number', default: 0.56 },
@@ -475,8 +530,20 @@
         }
       });
 
-      // 3. 천둥 효과음 생성기 (영상 재생과 독립)
+      // 3. 무서운 3단 연쇄 천둥 사운드 ("콰 - 과 - 광! 우르르르...")
       let audioCtx = null;
+
+      function createDistortionCurve(amount = 35) {
+        const n = 44100;
+        const curve = new Float32Array(n);
+        const deg = Math.PI / 180;
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / n - 1;
+          curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+        }
+        return curve;
+      }
+
       function playThunderSound() {
         try {
           const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -485,35 +552,102 @@
           if (audioCtx.state === 'suspended') audioCtx.resume();
 
           const now = audioCtx.currentTime;
-          const duration = 1.45;
-          const bufferSize = Math.floor(audioCtx.sampleRate * duration);
-          const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const sampleRate = audioCtx.sampleRate;
+
+          const totalDur = 3.8;
+          const bufferSize = Math.floor(sampleRate * totalDur);
+          const buffer = audioCtx.createBuffer(1, bufferSize, sampleRate);
           const data = buffer.getChannelData(0);
 
+          let brown = 0;
           for (let i = 0; i < bufferSize; i++) {
-            const t = i / audioCtx.sampleRate;
-            const crack = Math.exp(-t * 18) * (Math.random() * 2 - 1);
-            const rumble = Math.exp(-t * 2.5) * (Math.random() * 2 - 1) * 0.85;
-            data[i] = crack + rumble;
+            const white = Math.random() * 2 - 1;
+            brown = (brown + 0.03 * white) / 1.03;
+            const crackle = Math.pow(Math.abs(white), 2.4) * Math.sign(white);
+            data[i] = brown * 2.6 + crackle * 0.65;
           }
 
-          const noise = audioCtx.createBufferSource();
-          noise.buffer = buffer;
+          const masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(1.15, now);
 
-          const filter = audioCtx.createBiquadFilter();
-          filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(1350, now);
-          filter.frequency.exponentialRampToValueAtTime(110, now + duration);
+          const compressor = audioCtx.createDynamicsCompressor();
+          compressor.threshold.setValueAtTime(-14, now);
+          compressor.knee.setValueAtTime(12, now);
+          compressor.ratio.setValueAtTime(8, now);
+          compressor.attack.setValueAtTime(0.003, now);
+          compressor.release.setValueAtTime(0.25, now);
 
-          const gain = audioCtx.createGain();
-          gain.gain.setValueAtTime(0.01, now);
-          gain.gain.linearRampToValueAtTime(0.9, now + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          const delay1 = audioCtx.createDelay(1.0);
+          delay1.delayTime.setValueAtTime(0.21, now);
+          const fb1 = audioCtx.createGain();
+          fb1.gain.setValueAtTime(0.38, now);
+          const echoFilter = audioCtx.createBiquadFilter();
+          echoFilter.type = 'lowpass';
+          echoFilter.frequency.setValueAtTime(340, now);
 
-          noise.connect(filter);
-          filter.connect(gain);
-          gain.connect(audioCtx.destination);
-          noise.start(now);
+          delay1.connect(echoFilter);
+          echoFilter.connect(fb1);
+          fb1.connect(delay1);
+          echoFilter.connect(compressor);
+
+          masterGain.connect(compressor);
+          masterGain.connect(delay1);
+          compressor.connect(audioCtx.destination);
+
+          const strikes = [
+            { offset: 0.00, peak: 0.85, decay: 0.48, startFreq: 1900, endFreq: 140, subStart: 78, subEnd: 32 },
+            { offset: 0.16, peak: 0.95, decay: 0.65, startFreq: 2400, endFreq: 110, subStart: 68, subEnd: 26 },
+            { offset: 0.35, peak: 1.35, decay: 2.85, startFreq: 3100, endFreq: 68,  subStart: 58, subEnd: 21 }
+          ];
+
+          const shaper = audioCtx.createWaveShaper();
+          shaper.curve = createDistortionCurve(28);
+          shaper.oversample = '2x';
+          shaper.connect(masterGain);
+
+          strikes.forEach((st) => {
+            const t0 = now + st.offset;
+
+            const src = audioCtx.createBufferSource();
+            src.buffer = buffer;
+
+            const lp = audioCtx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.Q.setValueAtTime(1.4, t0);
+            lp.frequency.setValueAtTime(st.startFreq, t0);
+            lp.frequency.exponentialRampToValueAtTime(st.endFreq, t0 + st.decay);
+
+            const env = audioCtx.createGain();
+            env.gain.setValueAtTime(0.001, t0);
+            env.gain.linearRampToValueAtTime(st.peak, t0 + 0.015);
+            env.gain.exponentialRampToValueAtTime(st.peak * 0.38, t0 + 0.18);
+            env.gain.exponentialRampToValueAtTime(0.001, t0 + st.decay);
+
+            src.connect(lp);
+            lp.connect(env);
+            env.connect(shaper);
+            src.start(t0, Math.random() * 0.4, st.decay + 0.1);
+
+            const osc = audioCtx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(st.subStart, t0);
+            osc.frequency.exponentialRampToValueAtTime(st.subEnd, t0 + Math.min(st.decay, 1.4));
+
+            const subLp = audioCtx.createBiquadFilter();
+            subLp.type = 'lowpass';
+            subLp.frequency.setValueAtTime(125, t0);
+
+            const subGain = audioCtx.createGain();
+            subGain.gain.setValueAtTime(0.001, t0);
+            subGain.gain.linearRampToValueAtTime(st.peak * 0.55, t0 + 0.02);
+            subGain.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(st.decay * 0.9, 1.6));
+
+            osc.connect(subLp);
+            subLp.connect(subGain);
+            subGain.connect(masterGain);
+            osc.start(t0);
+            osc.stop(t0 + Math.min(st.decay, 1.65));
+          });
         } catch (e) {
           console.warn('AudioContext error:', e);
         }
@@ -530,13 +664,15 @@
         const video = document.getElementById('arVideo');
         const videoPlane = document.getElementById('videoPlane');
         const portalLight = document.getElementById('portalLight');
-        const lightningFlash = document.getElementById('lightning-flash');
+        const lightningCanvas = document.getElementById('lightning-canvas');
+        const lCtx = lightningCanvas.getContext('2d');
         const markerTarget = document.getElementById('markerTarget');
         const modelWrapper = document.getElementById('modelWrapper');
         const potRotator = document.getElementById('potRotator');
 
         const statusPill = document.getElementById('status-pill');
         const statusEl = document.getElementById('status');
+        const touchPrompt = document.getElementById('touch-prompt');
         const playBtn = document.getElementById('playToggleBtn');
         const muteBtn = document.getElementById('muteToggleBtn');
         const seekSlider = document.getElementById('seekSlider');
@@ -548,7 +684,6 @@
         let isSeeking = false;
         let userPaused = false;
         let isMutedByUser = false;
-        let lightningTimeouts = [];
 
         videoPlane.addEventListener('loaded', () => {
           const mesh = videoPlane.getObject3D('mesh');
@@ -596,27 +731,134 @@
         window.addEventListener('touchstart', unlockSoundOnFirstGesture, { passive: true });
         window.addEventListener('click', unlockSoundOnFirstGesture, { passive: true });
 
-        function triggerLightning() {
-          lightningTimeouts.forEach((id) => clearTimeout(id));
-          lightningTimeouts = [];
+        // 4. 화면 여기저기 갈라져 번쩍이는 다중 번개 연출
+        function resizeLightningCanvas() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          lightningCanvas.width = Math.floor(window.innerWidth * dpr);
+          lightningCanvas.height = Math.floor(window.innerHeight * dpr);
+          lCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeLightningCanvas);
+        resizeLightningCanvas();
 
-          const steps = [
-            { delay: 0, flash: 0.92, light: 12.0 },
-            { delay: 75, flash: 0.10, light: 1.5 },
-            { delay: 140, flash: 0.84, light: 10.5 },
-            { delay: 230, flash: 0.22, light: 2.8 },
-            { delay: 320, flash: 0.0, light: 2.0 }
+        function buildLightningBolt(startX, startY, endX, endY, displace, depth = 0) {
+          const segments = [];
+          function subdivide(x1, y1, x2, y2, disp, iter) {
+            if (iter <= 0) {
+              segments.push({ x1, y1, x2, y2, depth });
+              return;
+            }
+            const midX = (x1 + x2) * 0.5 + (Math.random() - 0.5) * disp;
+            const midY = (y1 + y2) * 0.5 + (Math.random() - 0.5) * disp * 0.65;
+            subdivide(x1, y1, midX, midY, disp * 0.52, iter - 1);
+            subdivide(midX, midY, x2, y2, disp * 0.52, iter - 1);
+
+            if (depth < 2 && iter === 3 && Math.random() < 0.72) {
+              const branchAngle = (Math.random() - 0.5) * 1.35;
+              const len = Math.hypot(x2 - midX, y2 - midY) * (0.65 + Math.random() * 0.45);
+              const bx = midX + Math.sin(branchAngle) * len + (x2 - midX) * 0.45;
+              const by = midY + Math.cos(branchAngle) * len * 0.85;
+              segments.push(...buildLightningBolt(midX, midY, bx, by, disp * 0.45, depth + 1));
+            }
+          }
+          subdivide(startX, startY, endX, endY, displace, depth === 0 ? 5 : 3);
+          return segments;
+        }
+
+        let activeBolts = [];
+        let lightningRaf = null;
+
+        function renderLightningLoop() {
+          const now = performance.now();
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          lCtx.clearRect(0, 0, w, h);
+
+          let maxLightBoost = 0;
+
+          for (let i = activeBolts.length - 1; i >= 0; i--) {
+            const b = activeBolts[i];
+            const age = now - b.startTime;
+            if (age < 0) continue;
+            if (age > b.duration) {
+              activeBolts.splice(i, 1);
+              continue;
+            }
+
+            const progress = age / b.duration;
+            const flicker = Math.sin(progress * Math.PI * 5) > -0.2 ? 1.0 : 0.25;
+            const alpha = (1 - progress) * flicker;
+            maxLightBoost = Math.max(maxLightBoost, alpha);
+
+            const grad = lCtx.createRadialGradient(b.flashX, b.flashY, 10, b.flashX, b.flashY, Math.max(w, h) * 0.75);
+            grad.addColorStop(0, `rgba(240, 247, 255, ${alpha * 0.82})`);
+            grad.addColorStop(0.35, `rgba(145, 180, 255, ${alpha * 0.42})`);
+            grad.addColorStop(1, `rgba(12, 24, 58, ${alpha * 0.22})`);
+            lCtx.fillStyle = grad;
+            lCtx.fillRect(0, 0, w, h);
+
+            lCtx.save();
+            lCtx.lineCap = 'round';
+            lCtx.lineJoin = 'round';
+            lCtx.shadowColor = 'rgba(135, 185, 255, 0.95)';
+            lCtx.shadowBlur = 22;
+
+            b.segments.forEach((seg) => {
+              lCtx.beginPath();
+              lCtx.moveTo(seg.x1, seg.y1);
+              lCtx.lineTo(seg.x2, seg.y2);
+              lCtx.lineWidth = seg.depth === 0 ? 3.2 : seg.depth === 1 ? 1.7 : 0.95;
+              lCtx.strokeStyle = seg.depth === 0
+                ? `rgba(255, 255, 255, ${alpha})`
+                : `rgba(195, 222, 255, ${alpha * 0.85})`;
+              lCtx.stroke();
+            });
+            lCtx.restore();
+          }
+
+          if (portalLight) {
+            const lightObj = portalLight.getObject3D('light');
+            const intensity = 2.0 + maxLightBoost * 14.0;
+            if (lightObj) {
+              lightObj.intensity = intensity;
+            } else {
+              portalLight.setAttribute('intensity', intensity);
+            }
+          }
+
+          if (activeBolts.length > 0) {
+            lightningRaf = requestAnimationFrame(renderLightningLoop);
+          } else {
+            lightningRaf = null;
+          }
+        }
+
+        function triggerLightning() {
+          const now = performance.now();
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+
+          const strikes = [
+            { delay: 0,   sx: w * (0.15 + Math.random() * 0.25), ex: w * (0.20 + Math.random() * 0.30), ey: h * 0.62, dur: 260 },
+            { delay: 90,  sx: w * (0.60 + Math.random() * 0.28), ex: w * (0.52 + Math.random() * 0.32), ey: h * 0.68, dur: 290 },
+            { delay: 190, sx: w * (0.30 + Math.random() * 0.40), ex: w * (0.25 + Math.random() * 0.50), ey: h * 0.76, dur: 360 },
+            { delay: 310, sx: w * (0.12 + Math.random() * 0.76), ex: w * (0.18 + Math.random() * 0.64), ey: h * 0.58, dur: 240 }
           ];
 
-          steps.forEach((step) => {
-            const id = setTimeout(() => {
-              lightningFlash.style.opacity = String(step.flash);
-              if (portalLight) {
-                portalLight.setAttribute('intensity', step.light);
-              }
-            }, step.delay);
-            lightningTimeouts.push(id);
+          strikes.forEach((st) => {
+            const segments = buildLightningBolt(st.sx, -10, st.ex, st.ey, w * 0.16, 0);
+            activeBolts.push({
+              startTime: now + st.delay,
+              duration: st.dur,
+              flashX: (st.sx + st.ex) * 0.5,
+              flashY: st.ey * 0.55,
+              segments
+            });
           });
+
+          if (!lightningRaf) {
+            lightningRaf = requestAnimationFrame(renderLightningLoop);
+          }
 
           playThunderSound();
         }
@@ -625,13 +867,15 @@
           markerTarget.addEventListener('targetFound', () => {
             window.IS_MARKER_VISIBLE = true;
             statusPill.classList.add('is-tracking');
-            statusEl.textContent = '화면을 터치하세요';
+            touchPrompt.classList.add('is-visible');
+            statusEl.textContent = '포스터 마커 인식됨';
             playVideoWithDefaultSound();
           });
 
           markerTarget.addEventListener('targetLost', () => {
             window.IS_MARKER_VISIBLE = false;
             statusPill.classList.remove('is-tracking');
+            touchPrompt.classList.remove('is-visible');
             statusEl.textContent = '포스터 마커를 카메라에 비춰주세요';
           });
         }
@@ -806,7 +1050,7 @@
   </head>
 
   <body>
-    <div id="lightning-flash"></div>
+    <canvas id="lightning-canvas"></canvas>
 
     <div id="top-hud">
       <div id="brand-title">Witch's Trick</div>
@@ -814,6 +1058,11 @@
         <span id="status-dot"></span>
         <div id="status">포스터 마커를 카메라에 비춰주세요</div>
       </div>
+    </div>
+
+    <div id="touch-prompt">
+      <span class="bolt-badge">⚡</span>
+      <span>화면을 터치하면 번개가 칩니다</span>
     </div>
 
     <div id="hud-controls">
